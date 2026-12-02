@@ -9,6 +9,7 @@ import time
 import unittest
 import urllib.error
 import urllib.request
+import warnings
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -94,8 +95,11 @@ class Helpers(unittest.TestCase):
             with open(os.path.join(tmp, "wsldu", "locales", "de.json"), "w", encoding="utf-8") as f:
                 json.dump({"_meta": {"name": "Deutsch"}, "Delete": "Löschen", "Cancel": ""}, f)
             i18n._cache.clear()
-            self.assertEqual(i18n.available()["de"], "Deutsch")
-            self.assertEqual(i18n.detect("de_DE.UTF-8"), "de")
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always", ResourceWarning)
+                self.assertEqual(i18n.available()["de"], "Deutsch")
+                self.assertEqual(i18n.detect("de_DE.UTF-8"), "de")
+            self.assertEqual([str(w.message) for w in caught if issubclass(w.category, ResourceWarning)], [])
             self.assertEqual(i18n._("Delete"), "Löschen")
             self.assertEqual(i18n._("Cancel"), "Cancel")          # empty = not translated yet
         finally:

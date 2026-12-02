@@ -71,7 +71,11 @@ def _user_files():
 
 def _read(src):
     try:
-        text = src.read_text(encoding="utf-8") if hasattr(src, "read_text") else open(src, encoding="utf-8").read()
+        if hasattr(src, "read_text"):
+            text = src.read_text(encoding="utf-8")
+        else:
+            with open(src, encoding="utf-8") as f:
+                text = f.read()
         data = json.loads(text)
         return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
