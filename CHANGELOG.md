@@ -3,6 +3,11 @@
 All notable changes to wsldu. Versions follow [semver](https://semver.org); every version bump
 merged into `main` is released automatically (see `.github/workflows/release.yml`).
 
+## [1.17.0] - 2026-12-03
+
+- The assistant also connects to OpenAI with your own API key, and to any server compatible with OpenAI (LM Studio, vLLM, Mistral, OpenRouter...).
+  Plain http is accepted only for this machine or a private network, so that a key never travels in clear on the internet.
+
 ## [1.16.0] - 2026-12-03
 
 - New: an AI assistant in the web UI, off by default. Connect Claude with your own API key, or a local model with Ollama, and ask what fills the

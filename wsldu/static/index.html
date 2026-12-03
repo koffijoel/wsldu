@@ -1181,7 +1181,6 @@ async function viewSettings() {
 // ---------------------------------------------------------------- assistant
 // The text of the model is only ever shown as text. Sizes, paths and buttons of a card come from wsldu.
 const CHAT = { data: null, shown: "", off: new Set(), draft: "", timer: 0 };
-const PROVIDER = { claude: "Claude", ollama: "Ollama" };
 const QUESTIONS = [t("Why is my disk full?"), t("What can I delete safely?"), t("What grew?")];
 const READS = { disk_overview: t("Disks, cleanups and Docker"), read_folder: t("Folder sizes"), what_grew: t("What grew"), propose_cleanup: t("Check of the proposals"), offer_compaction: t("Virtual disks") };
 const num1 = (n, d) => Number(n).toLocaleString(B.lang, { maximumFractionDigits: d });
@@ -1214,7 +1213,7 @@ async function viewAssistant() {
     view().innerHTML = `<div class="hello"><div><h1>${esc(t("Ask an AI what to clean up"))}</h1><p>${esc(t("It reads the sizes and names of folders, never the content of files. It proposes, and you click."))}</p></div><button class="btn primary" data-go="settings">${esc(t("Connect an AI"))}</button></div>`;
     return view().querySelector("[data-go]").onclick = () => goTab("settings");
   }
-  const who = PROVIDER[d.provider], local = d.provider === "ollama", foc = document.activeElement && document.activeElement.closest(".box") ? "box" : document.activeElement && document.activeElement.dataset.k;
+  const who = d.who, local = d.provider === "ollama", foc = document.activeElement && document.activeElement.closest(".box") ? "box" : document.activeElement && document.activeElement.dataset.k;
   const chips = (l) => `<div class="chips">${l.map((x) => `<button class="btn" data-q="${esc(x)}">${esc(x)}</button>`).join("")}</div>`;
   const seen = (m) => m.seen.length ? `<details class="seen"><summary>${esc((local ? t("{size} read by the model on this machine") : t("{size} sent to {who}")).split("{size}").join(human(m.seen.reduce((a, s) => a + s.bytes, 0))).split("{who}").join(who))}</summary><ul>${m.seen.map((s) => `<li><span>${esc(READS[s.name] || s.name)}</span><span class="num">${esc(human(s.bytes))}</span></li>`).join("")}</ul></details>` : "";
   const log = d.log.map((m) => m.me !== undefined ? `<div class="me" dir="auto">${esc(m.me)}</div>` : m.stopped ? `<div class="dim">${esc(t("Answer stopped."))}</div>`
@@ -1258,10 +1257,10 @@ async function assistantPanel() {
   const line = (c) => `<span class="cmdline"><code>${esc(c)}</code><button class="btn quiet" data-copy="${esc(c)}">${esc(t("Copy"))}</button></span>`;
   el.className = "panel"; el.style.marginTop = "20px";
   el.innerHTML = `<div class="toolbar"><span class="title">${esc(t("AI assistant"))}</span><div class="spacer"></div>${o.provider ? "" : `<span class="dim">${esc(t("disabled"))}</span>`}</div>`
-    + (o.provider ? `<div class="rows-set">${row(PROVIDER[o.provider], o.error || (o.provider === "claude" ? t("API key") + ", api.anthropic.com" : t("Nothing leaves this machine")), `<button class="btn danger" id="aoff">${esc(t("Disconnect"))}</button>`)}
+    + (o.provider ? `<div class="rows-set">${row(o.who, o.error || (o.provider === "ollama" ? t("Nothing leaves this machine") : o.url || t("API key") + (o.provider === "claude" ? ", api.anthropic.com" : ", api.openai.com")), `<button class="btn danger" id="aoff">${esc(t("Disconnect"))}</button>`)}
       ${row(t("Model"), cur && cur.input ? t("${a} for the input and ${b} for the output, per million tokens", { a: num1(cur.input, 2), b: num1(cur.output, 2) }) : "", `<select class="btn" id="amodel" aria-label="${esc(t("Model"))}">${(cur ? o.models : [{ id: "", name: o.model }, ...o.models]).map((m) => `<option value="${esc(m.id)}" ${m.id === o.model ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select>`)}
       ${row(t("Keep the chat"), t("On this machine only. Otherwise it is forgotten when wsldu stops."), `<input type="checkbox" class="sel" id="akeep" ${o.keep ? "checked" : ""} aria-label="${esc(t("Keep the chat"))}">`)}</div>` : "")
-    + `<div class="ways" ${o.provider ? 'style="border-top:1px solid var(--line)"' : ""}><div class="way"><b>${esc(t("Your API key"))}</b><span class="sub">${esc(t("Claude, with a key from the Claude Console. The usage is billed to you by Anthropic, apart from a subscription."))}</span><button class="btn" data-con="claude">${esc(o.provider === "claude" ? t("Change the key") : t("Connect Claude"))}</button></div>
+    + `<div class="ways" ${o.provider ? 'style="border-top:1px solid var(--line)"' : ""}><div class="way"><b>${esc(t("Your API key"))}</b><span class="sub">${esc(t("Claude, OpenAI or a compatible address. The provider bills the usage to you, apart from a subscription."))}</span><span class="chips"><button class="btn" data-con="claude">Claude</button><button class="btn" data-con="openai">OpenAI</button><button class="btn" data-con="custom">${esc(t("Another address"))}</button></span></div>
       <div class="way"><b>${esc(t("On this machine"))}</b><span class="sub">${esc(t("A local model with Ollama. Free and private, less accurate depending on the model."))}</span><button class="btn" data-con="ollama" ${o.provider === "ollama" ? "disabled" : ""}>${esc(t("Use Ollama"))}</button></div>
       <div class="way"><b>${esc(t("Your subscription"))}</b><span class="sub">${esc(t("Chat in Claude Code or Codex instead. They read with wsldu and give you a plan to review here."))}</span>${line("claude mcp add wsldu -- wsldu --mcp")}${line("codex mcp add wsldu -- wsldu --mcp")}</div></div>`;
   const opt = async (body) => { const r = await api("/api/assistant/options", body).catch((x) => ({ message: x.message })); if (!r.ok) toast(r.message); load(); };
@@ -1270,13 +1269,14 @@ async function assistantPanel() {
   q("#aoff", "onclick", async () => { if (await confirmBox(t("Disconnect the assistant?"), `<p>${esc(t("The key and the chat are erased from this machine."))}</p>`, t("Disconnect"))) { await api("/api/assistant/disconnect", {}).catch((x) => toast(x.message)); load(); } });
   el.querySelectorAll("[data-copy]").forEach((b) => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copy); toast(t("Copied")); } catch (e) { toast(e.message); } });
   el.querySelectorAll("[data-con]").forEach((b) => b.onclick = async () => {
-    const p = b.dataset.con, claude = p === "claude";
-    if (!await confirmBox(claude ? t("Connect Claude") : t("Use Ollama"), (claude ? `<label class="field">${esc(t("API key"))}<input type="password" id="akey" autocomplete="off" spellcheck="false"></label>` : "")
-      + `<p>${esc(claude ? t("Sent to Anthropic: your messages, the names and sizes of folders, disks and Docker objects. Never sent: the content of files.") : t("wsldu talks to Ollama on localhost:11434. No account, no key, nothing leaves this machine. Its cloud models are not offered."))}</p>`
-      + (claude ? `<p class="dim">${esc(t("The key is stored in a file that only you can read, never in the page."))}</p>` : "") + (o.provider ? `<p class="dim">${esc(t("The current chat is erased."))}</p>` : ""), claude ? t("Check and connect") : t("Use Ollama"), false)) return;
-    const key = claude ? $("#akey").value : undefined;
-    if (claude) $("#akey").value = "";
-    await busy(b, async () => { const r = await api("/api/assistant/connect", { provider: p, key }); toast(r.ok ? t("{who} is connected", { who: PROVIDER[p] }) : r.message); });
+    const p = b.dataset.con, online = p !== "ollama", custom = p === "custom", who = { claude: "Claude", openai: "OpenAI", custom: t("Another address"), ollama: "Ollama" }[p];
+    if (!await confirmBox(custom ? who : online ? t("Connect {who}", { who }) : t("Use Ollama"), (custom ? `<p class="dim">${esc(t("A server compatible with OpenAI: LM Studio, vLLM, Mistral, OpenRouter…"))}</p><label class="field">${esc(t("Address"))}<input type="url" id="aurl" dir="ltr" placeholder="http://localhost:1234/v1" autocomplete="off" spellcheck="false"></label>` : "")
+      + (online ? `<label class="field">${esc(custom ? t("API key (if the server needs one)") : t("API key"))}<input type="password" id="akey" autocomplete="off" spellcheck="false"></label>` : "")
+      + `<p>${esc(online ? t("Sent to {who}: your messages, the names and sizes of folders, disks and Docker objects. Never sent: the content of files.", { who: { claude: "Anthropic", openai: "OpenAI" }[p] || t("this server") }) : t("wsldu talks to Ollama on localhost:11434. No account, no key, nothing leaves this machine. Its cloud models are not offered."))}</p>`
+      + (online ? `<p class="dim">${esc(t("The key is stored in a file that only you can read, never in the page."))}</p>` : "") + (o.provider ? `<p class="dim">${esc(t("The current chat is erased."))}</p>` : ""), online ? t("Check and connect") : t("Use Ollama"), false)) return;
+    const key = online ? $("#akey").value : undefined, url = custom ? $("#aurl").value : undefined;
+    if (online) $("#akey").value = "";
+    await busy(b, async () => { const r = await api("/api/assistant/connect", { provider: p, key, url }); toast(r.ok ? t("{who} is connected", { who: custom ? url : who }) : r.message); });
     load();
   });
   return el;
@@ -1372,7 +1372,7 @@ async function viewAbout() {
       + r(t("What changed"), a(B.repo + "/blob/main/CHANGELOG.md", "CHANGELOG")) + r(t("What is planned"), a(B.repo + "/blob/main/ROADMAP.md", "ROADMAP"))
       + r(t("Report a problem"), `${a(B.repo + "/issues/new/choose", t("open an issue"))} · ${esc(t("add the output of `wsldu --doctor`")).replace(/`(.+?)`/, "<code>$1</code>")}`)
       + r(t("Support the project"), a("https://www.patreon.com/koffijoel", "Patreon")))
-    + panel(t("Privacy"), `<div class="note" style="border:0">${esc(t("Everything stays on this machine. wsldu only asks GitHub for its latest version, when it starts; WSLDU_NO_UPDATE_CHECK=1 disables it.") + " " + t("The assistant is off by default: with Claude, the names and sizes it reads are sent to Anthropic."))}</div>`)
+    + panel(t("Privacy"), `<div class="note" style="border:0">${esc(t("Everything stays on this machine. wsldu only asks GitHub for its latest version, when it starts; WSLDU_NO_UPDATE_CHECK=1 disables it.") + " " + t("The assistant is off by default: the names and sizes it reads are sent to the AI provider you connect, except with Ollama."))}</div>`)
     + panel(t("Keyboard"), r(t("Search"), "<kbd>Ctrl K</kbd>") + r(t("Fold or unfold the menu"), "<kbd>Ctrl B</kbd>"));
   $("#upcheck").onclick = (e) => busy(e.currentTarget, async () => { toast((await api("/api/update/check", {})).message); S = await api("/api/state"); renderUpdate(); });
 }

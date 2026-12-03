@@ -441,7 +441,7 @@ class Handler(BaseHTTPRequestHandler):
             boot = dict(token=self.state.token, lang=i18n.LANG, i18n=i18n.table(), version=__version__,
                         langs=i18n.details(), rtl=i18n.LANG.split("-")[0] in i18n.RTL, repo="https://github.com/" + core.REPO,
                         theme=settings.get("theme", "system", broken="system"),
-                        trash=trash.days(), models={k: m[0] for k, m in assistant.MODELS.items()},
+                        trash=trash.days(), models={k: m[0] for p in assistant.PRICED.values() for k, m in p.items()},
                         python=platform.python_version(), install=update.install_kind()[0],
                         plan=bool(self.state.plan_path))
             if boot["theme"] in ("light", "dark"):                # in the page itself: no flash of the other theme
