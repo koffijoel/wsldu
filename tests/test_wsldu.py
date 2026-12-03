@@ -131,6 +131,32 @@ def _fields(s):
     return [f for _, f, _, _ in string.Formatter().parse(s) if f]
 
 
+class CompactTest(unittest.TestCase):
+    """Nothing is launched here: every call to Windows is mocked."""
+
+    def refused(self, **kw):
+        from unittest import mock
+        i18n.set_lang("en")
+        info = {"disks": [{"name": "A", "win": r"C:\w s\a.vhdx"}, {"name": "B", "win": r"C:\w s\b.vhdx"}]}
+        with mock.patch.object(core, "fstrim"), \
+             mock.patch.object(core, "_work_dir", return_value=("/nonexistent", r"C:\w")), \
+             mock.patch.object(core, "write_script", return_value=("/x", r"C:\w\compact.ps1")), \
+             mock.patch.object(core, "_start_elevated", return_value=1):
+            ok, msg = core.compact(info, **kw)
+        self.assertFalse(ok)
+        return msg
+
+    def test_refused_uac_keeps_the_selected_disk(self):
+        for paths in (["B"], [r"C:\w s\b.vhdx"]):
+            msg = self.refused(paths=paths, silent=True)
+            self.assertIn(r"-Paths 'C:\w s\b.vhdx'", msg)
+            self.assertNotIn("a.vhdx", msg)
+            self.assertNotIn("-Yes", msg)
+
+    def test_refused_uac_without_selection(self):
+        self.assertNotIn("-Paths", self.refused())
+
+
 class ScannerTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
