@@ -53,7 +53,7 @@ faire.
 | **Sélection multiple** | Coche (ou Maj+clic) autant de fichiers, dossiers ou objets Docker que tu veux, même dans des dossiers différents, et supprime-les en une fois. Dans le terminal : `espace` pour marquer, `d` pour supprimer. |
 | **Régénérables** | `node_modules`, `.venv`, `target`, `__pycache__`, `.next`, `.gradle`… avec leur âge. Les noms ambigus sont vérifiés : `target` exige un `Cargo.toml` ou un `pom.xml`, `.venv` un `pyvenv.cfg`. |
 | **Docker** | Images, conteneurs, volumes et cache de build, **rattachés au dossier du projet** concerné (labels compose, montages, nom). |
-| **Nettoyage** | Environ 30 nettoyages en un clic, avec leur taille : apt, journald, pip, npm, yarn, pnpm, uv, cargo, go, maven, gradle, Playwright, HuggingFace, VS Code Server, prune Docker… Chacun affiche la commande exacte, et un avertissement quand c'est utile. |
+| **Nettoyage** | Environ 30 nettoyages en un clic, avec leur taille : apt, journald, pip, npm, yarn, pnpm, uv, cargo, go, maven, gradle, Playwright, HuggingFace, PyTorch, Keras, VS Code Server, prune Docker et Podman… Chacun affiche la commande exacte, et un avertissement quand c'est utile. |
 | **Disques virtuels** | Chaque `.vhdx` WSL et Docker Desktop, avec sa taille sous Windows, l'espace utilisé dans Linux, et **ce que le compactage va rendre**. Compactage en un clic, interactif ou silencieux. |
 | **Plan IA** | Un agent IA propose quoi supprimer, et **tu valides élément par élément**. |
 

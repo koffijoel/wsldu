@@ -3,6 +3,11 @@
 All notable changes to wsldu. Versions follow [semver](https://semver.org); every version bump
 merged into `main` is released automatically (see `.github/workflows/release.yml`).
 
+## [1.15.0] - 2026-12-03
+
+- New cleanups: Podman (stopped containers, images, volumes) when it is used without root, PyTorch and Keras models. The models of
+  LM Studio are measured, not deleted: explore the folder ([#12](https://github.com/koffijoel/wsldu/issues/12)).
+
 ## [1.14.0] - 2026-12-03
 
 - New: MCP server for AI agents, `wsldu --mcp`. Four tools: disk overview, scan a folder, what grew, propose a plan. None can delete, apply a
