@@ -16,7 +16,7 @@ Interface terminal · interface web locale · Docker · compactage du VHDX en un
 
 [Site](https://koffijoel.github.io/wsldu/fr/) · [Installation](#installation) · [Utilisation](#utilisation) · [Compactage](#rendre-lespace-à-windows) · [Mode IA](#mode-ia--lagent-propose-tu-décides) · [Soutenir](https://www.patreon.com/koffijoel) · [English](README.md)
 
-<img src="docs/img/fr-disks.png" alt="Interface web de wsldu : onglet disques virtuels" width="860">
+<img src="docs/img/fr-home.png" alt="Interface web de wsldu : vue d'ensemble" width="860">
 
 </div>
 
@@ -148,6 +148,10 @@ les mêmes fichiers.
 - Chaque lancement crée un jeton d'accès aléatoire, inclus dans l'URL.
 - L'en-tête `Host` est vérifié, ce qui bloque les attaques par DNS rebinding.
 - Il n'utilise que la bibliothèque standard Python : pas de framework, pas de CDN.
+
+La vue d'ensemble montre ce qui peut être rendu à Windows, 30 jours d'historique et ce qui a grossi. L'explorateur propose
+une carte, une liste et les plus gros fichiers. `Ctrl+K` cherche une page ou un dossier, `Ctrl+B` replie le menu. L'interface
+s'adapte aussi aux petites fenêtres.
 
 Options : `--port`, `--no-browser`, `--lang en|fr`. Pour l'arrêter : bouton **Quitter** ou
 `Ctrl+C`.

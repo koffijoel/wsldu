@@ -3,6 +3,18 @@
 All notable changes to wsldu. Versions follow [semver](https://semver.org); every version bump
 merged into `main` is released automatically (see `.github/workflows/release.yml`).
 
+## [1.6.0] - 2026-12-03
+
+- New web UI: an overview page, a sidebar that folds to icons (`Ctrl+B`), a bottom bar on phones, and a search for pages and
+  folders (`Ctrl+K`).
+- New: the explorer has a map view (two levels of folders, with what grew since the last scan). "Big files" is now one of its views.
+- New: the overview draws 30 days of space used inside Linux against the size of the virtual disk. One point a day, kept locally
+  with the scan history.
+- New: an About page in the web UI: version, kind of installation, links, privacy, and a button to check for updates.
+- New in the web UI: run several cleanups at once, and choose which virtual disks to compact. Only the current distro is ticked at first
+  (it used to be every disk).
+- The scroll bars of the web UI are hidden; scrolling works as before.
+
 ## [1.5.0] - 2026-12-03
 
 - New: scan history. `wsldu --diff` and the "What grew" tab of both interfaces compare a scan with the last one or an

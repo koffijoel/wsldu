@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>wsldu</title>
 <style>
 :root {
@@ -10,6 +10,7 @@
   --used: #2f3b45; --air: #0f7b6c; --ease: cubic-bezier(.22, 1, .36, 1);
   --accent: #0f7b6c; --accent-soft: #d9efe9; --warn: #a15c00; --warn-soft: #fbeed9;
   --danger: #b42318; --danger-soft: #fde7e5; --bar: #c9d9d4; --bar-big: #0f7b6c;
+  --on: #fff; --cell: #dfe4e8;
   --mono: ui-monospace, "Cascadia Code", "SFMono-Regular", Menlo, Consolas, monospace;
   --sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
 }
@@ -18,10 +19,12 @@
     --bg: #0e1013; --panel: #171a1f; --raised: #1e2228; --ink: #e9ecef; --muted: #a3a9b3; --line: #262a31;
     --used: #c9d1d9; --air: #45c2ac;
     --accent: #45c2ac; --accent-soft: #15302b; --warn: #e3a74f; --warn-soft: #3a2c16;
-    --danger: #f07167; --danger-soft: #3d1f1c; --bar: #34413d; --bar-big: #4cc2ad;
+    --danger: #f07167; --danger-soft: #3d1f1c; --bar: #34413d; --bar-big: #4cc2ad; --on: #08211c; --cell: #2b3138;
   }
 }
-* { box-sizing: border-box; }
+/* No visible scroll bar anywhere; wheel, touch and keyboard scrolling still work. */
+* { box-sizing: border-box; scrollbar-width: none; }
+*::-webkit-scrollbar { display: none; }
 html, body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 var(--sans); -webkit-tap-highlight-color: transparent; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ico { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; vertical-align: -2px; margin-right: 4px; flex: none; }
@@ -29,36 +32,82 @@ button, select { font: inherit; color: inherit; }
 a { color: var(--accent); }
 code, .mono { font-family: var(--mono); font-size: 12.5px; }
 
-header { display: flex; align-items: center; gap: 16px; padding: 12px 24px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 5; }
+#shell { display: grid; grid-template-columns: 280px minmax(0, 1fr); height: 100dvh; }
+.rail #shell { grid-template-columns: 68px minmax(0, 1fr); }
+#side { display: flex; flex-direction: column; gap: 12px; padding: 12px; min-height: 0; overflow-y: auto; }
+.rail #side .lb, .rail .brand { display: none; }
+.sh { display: flex; align-items: center; justify-content: space-between; height: 40px; padding-left: 12px; flex: none; }
+.rail .sh { padding: 0; justify-content: center; }
 .brand { font-family: var(--mono); font-weight: 600; font-size: 18px; }
 .brand span { color: var(--accent); }
-.chip { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; }
+.icb { width: 40px; height: 40px; display: inline-grid; place-items: center; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; flex: none; transition: background-color .15s var(--ease), color .15s var(--ease); }
+.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; display: block; }
+.list, .low, .res { display: grid; gap: 2px; grid-template-columns: minmax(0, 1fr); }
+.low { margin-top: auto; padding-top: 12px; }
+.nav { display: flex; gap: 12px; align-items: center; height: 40px; padding: 0 12px; border: 1px solid transparent; border-radius: 10px; background: none; cursor: pointer; text-align: left; color: var(--muted); width: 100%; flex: none; transition: background-color .15s var(--ease), color .15s var(--ease); }
+.nav > .name { flex: 1; min-width: 0; }
+.nav .num { font-size: 12px; font-weight: 400; margin-left: auto; }
+.rail #side .nav { padding: 0; justify-content: center; width: 44px; }
+.nav[aria-current] { background: var(--panel); border-color: var(--line); color: var(--ink); font-weight: 500; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+.nav[aria-current] .i { color: var(--accent); }
+.nav.search { background: var(--panel); border-color: var(--line); }
+kbd { font: 12px/16px var(--mono); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+.chev .i { transition: transform .15s var(--ease); }
+[aria-expanded=false] .chev .i { transform: rotate(-90deg); }
+.kids { display: grid; gap: 2px; margin-left: 20px; padding-left: 12px; border-left: 1px solid var(--line); }
+.kids .nav { height: 36px; }
+.dcard { display: grid; gap: 8px; width: 100%; margin-top: 12px; padding: 12px; text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
+.dcard .cl { display: flex; justify-content: space-between; gap: 8px; font-weight: 500; min-width: 0; }
+.fill.used { background: var(--used); } .fill.hot { background: var(--warn); }
+#page { border: 1px solid var(--line); border-radius: 16px; margin: 12px 12px 12px 0; min-width: 0; overflow: auto; background: color-mix(in srgb, var(--panel) 60%, var(--bg)); }
+#top { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 12px 8px 24px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 5; }
 .spacer { flex: 1; }
-.status { font-size: 12.5px; color: var(--muted); max-width: 46vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crumb { font-weight: 500; white-space: nowrap; }
+.status { flex: 1; min-width: 0; text-align: right; font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mob, #tabs { display: none; }
+#tip { position: fixed; left: 0; top: 0; z-index: 9; background: var(--ink); color: var(--bg); border-radius: 6px; padding: 4px 8px; font-size: 13px; visibility: hidden; pointer-events: none; white-space: nowrap; }
+#tip.on { visibility: visible; }
 
-main { max-width: 1180px; margin: 0 auto; padding: 20px 24px 64px; }
+main { max-width: 1240px; margin: 0 auto; padding: 24px 24px 90px; }
+main:focus { outline: 0; }
+#view.home { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
+.hero { padding: 24px; }
+.hero h1 { font-size: 28px; line-height: 34px; font-weight: 500; margin: 0; }
+.hero .hh { display: flex; justify-content: space-between; align-items: end; gap: 16px; flex-wrap: wrap; }
+.hero p { margin: 4px 0 0; color: var(--muted); }
+.hero .bar { height: 40px; border-radius: 8px; margin: 20px 0 12px; }
+.figs { display: flex; flex-wrap: wrap; gap: 8px 32px; color: var(--muted); font-size: 13px; }
+.figs b { font: 500 14px/20px var(--mono); color: var(--ink); margin-left: 4px; }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; }
+.two { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px; align-items: start; }
+.rows-mini .row { grid-template-columns: 90px minmax(0, 1fr); } .rows-mini.end .row { grid-template-columns: minmax(0, 1fr) auto; }
+.chart { padding: 16px 20px 12px; }
+.plot { position: relative; height: 280px; margin: 0 0 24px 64px; }
+.plot .gap { position: absolute; inset: 0; opacity: .6; box-shadow: none; }
+.plot svg { position: relative; display: block; width: 100%; height: 100%; }
+.plot span { position: absolute; font: 12px/16px var(--mono); color: var(--muted); white-space: nowrap; }
+.plot .y { right: 100%; padding-right: 8px; transform: translateY(-50%); } .plot .x { top: calc(100% + 8px); }
+.seg { display: inline-flex; background: var(--raised); border-radius: 8px; padding: 2px; }
+.seg button { border: 0; background: none; height: 28px; padding: 0 12px; border-radius: 6px; cursor: pointer; color: var(--muted); white-space: nowrap; }
+.seg button[aria-pressed=true] { background: var(--panel); color: var(--ink); }
+.subtabs { display: none; }
+.map { position: relative; height: clamp(420px, calc(100dvh - 330px), 680px); margin: 12px; }
+.cell { position: absolute; display: flex; flex-direction: column; align-items: flex-start; border: 2px solid var(--panel); border-radius: 8px; background: var(--cell); padding: 8px 12px; text-align: left; overflow: hidden; cursor: pointer; line-height: 18px; }
+.cell.regen { background: var(--accent-soft); } .cell.grp { background: var(--raised); } .cell.in { border-color: var(--raised); } .cell.small { cursor: default; }
+.cell b { font-weight: 500; } .cell b, .cell > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cell > span { font: 12px/16px var(--mono); color: var(--muted); }
+.cell[aria-pressed=true] { outline: 2px solid var(--accent); outline-offset: -2px; }
+.rows-about .row { grid-template-columns: minmax(0, 200px) minmax(0, 1fr); } .rows-about .row > :last-child { overflow-wrap: anywhere; }
+.up { color: var(--warn); } .down { color: var(--accent); }
+#find { padding: 8px; margin-top: 12dvh; width: min(560px, calc(100vw - 24px)); animation: none !important; }
+#find input { width: 100%; height: 44px; border: 0; background: none; color: inherit; padding: 0 12px; font: 16px var(--sans); outline: 0; }
+.res { border-top: 1px solid var(--line); padding-top: 8px; } .res .nav[aria-current] { background: var(--raised); box-shadow: none; }
 
-.anat { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 20px; margin-bottom: 20px; }
-.anat-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; font-size: 13px; color: var(--muted); }
-.anat-head .t { font-family: var(--mono); }
-.anat-head a { margin-left: auto; cursor: pointer; text-decoration: none; }
 .bar { display: flex; gap: 2px; height: 16px; border-radius: 6px; overflow: hidden; background: var(--raised); }
 .bar i { display: block; height: 100%; min-width: 2px; transition: flex-basis .4s var(--ease); }
 .bar .u { background: var(--used); }
 .air { background: repeating-linear-gradient(135deg, var(--air) 0 1.5px, transparent 1.5px 5px);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--air) 45%, transparent); }
-.anat-legend { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-top: 12px; }
-.anat-legend .k { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
-.anat-legend .k i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
-.anat-legend .v { font: 500 20px/1.3 var(--mono); font-variant-numeric: tabular-nums; margin-top: 4px; }
-.anat-legend .key .v { color: var(--accent); }
-
-nav { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin-bottom: 14px; overflow-x: auto; }
-nav button { background: none; border: 0; padding: 8px 16px; cursor: pointer; color: var(--muted); border-bottom: 2px solid transparent; white-space: nowrap; }
-nav button { transition: color .15s var(--ease); }
-nav button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
-nav .n { font-family: var(--mono); font-size: 11.5px; color: var(--muted); margin-left: 6px; }
-
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .toolbar { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .toolbar .title { font-weight: 600; }
@@ -84,8 +133,8 @@ input.sel, input.selall { width: 16px; height: 16px; margin: 0; accent-color: va
   max-width: calc(100vw - 24px); }
 #selbar[hidden] { display: none; }
 #selbar .selinfo { font-family: var(--mono); font-size: 13px; white-space: nowrap; }
-main { padding-bottom: 90px; }
 .rows-clean .row { grid-template-columns: 86px minmax(0, 1fr) auto; }
+#cleanrows .row { grid-template-columns: 18px 86px minmax(0, 1fr) auto; }
 .rows-grew .row { grid-template-columns: 96px 110px minmax(0, 1fr) 86px; }
 .num.up { color: var(--warn); } .num.down { color: var(--accent); }
 .num { font-family: var(--mono); font-size: 12.5px; text-align: right; white-space: nowrap; }
@@ -105,14 +154,15 @@ main { padding-bottom: 90px; }
 .btn { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 0 12px; height: 32px; cursor: pointer; white-space: nowrap;
   display: inline-flex; align-items: center; justify-content: center;
   transition: background-color .15s var(--ease), border-color .15s var(--ease), transform .12s var(--ease); }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on); }
 .btn.danger { color: var(--danger); }
 .btn:active:not(:disabled), .icon:active { transform: scale(.97); }
 .btn:disabled { opacity: .5; cursor: progress; }
 .icon { width: 32px; height: 32px; padding: 0; display: inline-grid; place-items: center; border: 1px solid transparent; background: none; border-radius: 8px; cursor: pointer; color: var(--muted);
   transition: background-color .15s var(--ease), color .15s var(--ease), transform .12s var(--ease); }
 @media (hover: hover) {
-  nav button:hover { color: var(--ink); }
+  .nav:hover, .icb:hover { color: var(--ink); background: var(--raised); }
+  .cell:not(.small):hover { outline: 2px solid var(--accent); outline-offset: -2px; } .cell.grp:hover { outline-width: 1px; }
   .crumbs a:hover { background: var(--accent-soft); }
   .row:hover { background: color-mix(in srgb, var(--accent-soft) 40%, transparent); }
   .btn:hover { border-color: var(--muted); }
@@ -133,6 +183,7 @@ main { padding-bottom: 90px; }
 .warnbox { margin: 12px 16px; padding: 8px 12px; border-radius: 8px; background: var(--warn-soft); color: var(--warn); font-size: 13px; }
 
 .disks { display: grid; gap: 12px; padding: 16px; }
+.disk .dn input { margin-right: 8px; width: 16px; height: 16px; accent-color: var(--accent); vertical-align: -3px; }
 .disk { border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; }
 .disk.current { border-color: var(--accent); }
 .disk .dn { font-weight: 600; }
@@ -160,14 +211,10 @@ dialog .df { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 20
 @keyframes s { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spin, dialog[open] { animation: none; } *, *::before { transition-duration: 0s !important; } }
 @media (max-width: 640px) {
-  header { flex-wrap: wrap; gap: 8px 10px; padding: 10px 14px; }
-  .status { order: 5; flex-basis: 100%; max-width: none; }
-  main { padding: 14px 12px 40px; }
-  .anat { padding: 12px 16px; }
-  .anat-legend .v { font-size: 16px; }
   .toolbar { padding: 12px; }
   .row { gap: 8px; padding: 4px 12px; }
   .rows-clean .row { grid-template-columns: 64px minmax(0, 1fr) auto; }
+  #cleanrows .row { grid-template-columns: 18px 64px minmax(0, 1fr) auto; }
   .rows-simple .row { grid-template-columns: 18px 64px minmax(0, 1fr) auto; }
   .rows-regen .row { grid-template-columns: 18px 64px minmax(0, 1fr) auto; }
   .rows-regen .row > :nth-child(3) { display: none; }
@@ -182,27 +229,42 @@ dialog .df { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 20
   .explain { padding: 4px 14px 14px; }
 }
 @media (max-width: 820px) {
-  .anat-legend { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #shell, .rail #shell { display: block; height: auto; } #side { display: none; }
+  #page { margin: 0; border: 0; border-radius: 0; overflow: visible; min-height: 100dvh; }
+  #top { padding: 8px 8px 8px 16px; } .desk { display: none !important; } .mob { display: inline-grid; } .two { grid-template-columns: minmax(0, 1fr); }
+  main { padding: 16px 12px calc(140px + env(safe-area-inset-bottom)); } .hero { padding: 16px; } .hero h1 { font-size: 22px; line-height: 28px; }
+  #tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: fixed; inset: auto 0 0; z-index: 6; background: var(--panel); border-top: 1px solid var(--line); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); }
+  #tabs button { border: 0; background: none; height: 52px; border-radius: 10px; display: grid; place-items: center; align-content: center; gap: 4px; font-size: 12px; line-height: 16px; color: var(--muted); cursor: pointer; min-width: 0; }
+  #tabs .i { width: 20px; height: 20px; } #tabs [aria-current] { color: var(--accent); font-weight: 500; } #more .i { stroke-width: 3; }
+  .subtabs { display: flex; overflow-x: auto; margin-bottom: 14px; } .subtabs button { flex: 1 0 auto; } .seg button { height: 40px; }
+  #selbar, #toast { bottom: calc(72px + env(safe-area-inset-bottom)) !important; } #toast { width: max-content; } .plot .start { display: none; }
+  #sheet { margin: auto 0 0; width: 100%; max-width: none; border-radius: 16px 16px 0 0; border-width: 1px 0 0; padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); } #sheet .nav { height: 48px; } #sheet select { width: 100%; height: 48px; font-size: 16px; }
   .rows-explorer .row { grid-template-columns: 18px 64px 74px minmax(0, 1fr) 30px; }
   .rows-explorer .row > :nth-child(3), .rows-explorer .row > :nth-child(5) { display: none; }
 }
 </style>
 </head>
 <body>
-<header>
-  <div class="brand">wsl<span>du</span></div>
-  <span class="chip" id="distro"></span>
-  <span class="status" id="status"></span>
-  <div class="spacer"></div>
-  <select id="lang" class="btn" aria-label="Language"></select>
-  <button class="btn" id="quit"></button>
-</header>
-<main>
-  <div id="update"></div>
-  <section class="anat" id="meters" aria-live="polite"></section>
-  <nav id="tabs" role="tablist"></nav>
-  <section id="view"></section>
-</main>
+<div id="shell">
+  <aside id="side"></aside>
+  <div id="page">
+    <header id="top">
+      <span class="crumb" id="crumb"></span><span class="status" id="status"></span>
+      <button class="icb mob" id="findm"></button>
+      <select id="lang" class="btn desk" aria-label="Language"></select>
+      <button class="btn desk" id="quit"></button>
+    </header>
+    <main id="main" tabindex="-1">
+      <div id="update"></div>
+      <div id="sub" class="seg subtabs" hidden></div>
+      <section id="view"></section>
+    </main>
+  </div>
+</div>
+<nav id="tabs"></nav>
+<dialog id="sheet"></dialog>
+<dialog id="find"></dialog>
+<div id="tip" aria-hidden="true"></div>
 <dialog id="dlg"><div class="dh"></div><div class="db"></div><div class="df"></div></dialog>
 <div id="selbar" hidden role="region" aria-label="Selection"><span class="selinfo"></span>
   <button class="btn" id="selclear"></button><button class="btn danger" id="seldel"></button></div>
@@ -278,19 +340,130 @@ async function busy(btn, fn) {
 }
 
 // ---------------------------------------------------------------- state
-const TABS = [
-  ["explorer", "Explorer"], ["big", "Big files"], ["regen", "Regenerable"],
-  ["docker", "Docker"], ["clean", "Cleanup"], ["disks", "Virtual disks"], ["grew", "What grew"],
-];
-if (B.plan) TABS.unshift(["plan", "AI plan"]);
-let tab = location.hash.slice(1) || (B.plan ? "plan" : "explorer");
-let cwd = null, S = null, W = null;
-
-function renderTabs() {
-  $("#tabs").innerHTML = TABS.map(([id, label]) =>
-    `<button role="tab" data-tab="${id}" aria-selected="${id === tab}">${esc(t(label))}</button>`).join("");
-  $("#tabs").querySelectorAll("button").forEach((b) => b.onclick = () => { tab = b.dataset.tab; location.hash = tab; renderTabs(); load(); renderMeters(); });
+const NAV = [["home", "Overview"], ["explorer", "Explorer"], ["grew", "What grew"], ["free", "Free up"], ["disks", "Virtual disks"]];
+const FREE = [["clean", "Cleanup"], ["regen", "Regenerable"], ["docker", "Docker"]];
+if (B.plan) FREE.unshift(["plan", "AI plan"]);
+const LOW = [["about", "About"]];
+const LABELS = Object.fromEntries([...NAV, ...FREE, ...LOW]);
+const inFree = (id) => FREE.some(([f]) => f === id);
+let mode = "map";            // explorer: map, list or big files
+let tab = location.hash.slice(1) || (B.plan ? "plan" : "home");
+if (tab === "big") { tab = "explorer"; mode = "big"; }
+let cwd = null, S = null, W = null, CL = null, GR = null;      // state, Windows, cleanup, growth
+const ICONS = { about: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v5M12 8h.01", home: "M3 11l9-8 9 8v10h-6v-7H9v7H3z", explorer: "M3 6h7l2 2h9v12H3z", grew: "M3 17l6-6 4 4 8-9M15 6h6v6", free: "M4 20h16M6 20l2-9h8l2 9M12 11V3",
+  disks: "M3 5h18v14H3zM7 15h.01M11 15h6", more: "M5 12h.01M12 12h.01M19 12h.01", find: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l5 5", rail: "M3 4h18v16H3zM9 4v16", down: "M6 9l6 6 6-6" };
+const ico = (n) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[n] || ICONS.free}"/></svg>`;
+let railPref = null, openFree = true;
+try { railPref = localStorage.getItem("wsldu-rail"); } catch (e) { /* storage disabled */ }
+const isRail = () => railPref === null ? innerWidth < 1180 : railPref === "1";
+const current = (on) => on ? 'aria-current="page"' : "";
+const curDisk = () => W && !W.error ? (W.disks || []).find((d) => d.current) : null;
+const cleanTotal = () => CL ? CL.items.reduce((a, r) => a + (r.cmd && !r.info_only ? r.size || 0 : 0), 0) : 0;
+const signed = (n) => (n >= 0 ? "+" : "-") + human(Math.abs(n));
+function badge(id) {
+  if (id === "grew") return GR && GR.since ? signed(GR.total) : "";
+  if (id === "free") return cleanTotal() ? "~" + human(cleanTotal()) : "";
+  return id === "disks" && curDisk() ? "~" + human(curDisk().reclaimable) : "";
 }
+
+function goTab(id) {
+  tab = id; location.hash = id; renderTabs(); load();
+  $("#page").scrollTo(0, 0); scrollTo(0, 0); $("#main").focus({ preventScroll: true });
+}
+function openFolder(path) { cwd = path; if (mode === "big") mode = "map"; goTab("explorer"); }
+
+let sideShown = "";
+function renderTabs() {
+  const rail = isRail(), d = curDisk() || (W && W.disks && W.disks[0]), hid = esc(t(LABELS[tab] || "Overview"));
+  document.body.classList.toggle("rail", rail);
+  $("#crumb").innerHTML = (inFree(tab) ? `<span class="dim desk" style="font-weight:400">${esc(t("Free up"))} / </span>` : "") + hid;
+  const item = ([id, label]) => {
+    const n = esc(t(label)), b = `<span class="num lb">${esc(badge(id))}</span>`;
+    if (id !== "free") return `<button class="nav" data-tab="${id}" data-tip="${n}" aria-label="${n}" ${current(id === tab)}>${ico(id)}<span class="name lb">${n}</span>${b}</button>`;
+    const open = openFree && !rail;
+    return `<button class="nav" id="freeb" data-tip="${n}" aria-label="${n}" ${rail ? current(inFree(tab)) : `aria-expanded="${open}"`}>${ico(id)}<span class="name lb">${n}</span>${b}<span class="lb chev">${ico("down")}</span></button>`
+      + (open ? `<div class="kids">${FREE.map(([f, l]) => `<button class="nav" data-tab="${f}" ${current(f === tab)}><span class="name">${esc(t(l))}</span></button>`).join("")}</div>` : "");
+  };
+  const fold = esc(rail ? t("Expand the menu") : t("Collapse the menu")), srch = esc(t("Search"));
+  const html = `<div class="sh"><span class="brand">wsl<span>du</span></span><button class="icb" id="railb" data-tip="${fold} (Ctrl B)" aria-label="${fold}">${ico("rail")}</button></div>
+    <button class="nav search" id="findb" data-tip="${srch} (Ctrl K)" aria-label="${srch}">${ico("find")}<span class="name lb">${srch}</span><span class="lb"><kbd>Ctrl K</kbd></span></button>
+    <div class="list">${NAV.map(item).join("")}</div>
+    <div class="low">${LOW.map(item).join("")}<button class="dcard lb" data-tab="disks"><span class="cl"><span class="name">${esc((S && S.distro) || "Linux")}${S && S.is_root ? " · root" : ""}</span><span class="dim num">v${esc(B.version)}</span></span>
+      ${d && d.drive_total ? `<span class="track"><span class="fill ${d.drive_free / d.drive_total < 0.1 ? "hot" : "used"}" style="display:block;width:${(100 - d.drive_free / d.drive_total * 100).toFixed(1)}%"></span></span>
+      <span class="sub">${esc(t("{drive}\\ free: {free} / {total}", { drive: d.drive, free: human(d.drive_free), total: human(d.drive_total) }))}</span>` : ""}</button></div>`;
+  // Called by every poll: redraw only when something changed, and give the focus back.
+  if (html !== sideShown) {
+    const a = document.activeElement, key = a && $("#side").contains(a) ? (a.id ? "#" + a.id : `.nav[data-tab="${a.dataset.tab}"]`) : null;
+    const y = $("#side").scrollTop;
+    sideShown = html; $("#side").innerHTML = html; $("#side").scrollTop = y;
+    $("#side").querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => goTab(b.dataset.tab));
+    $("#railb").onclick = toggleRail; $("#findb").onclick = openFind;
+    $("#freeb").onclick = () => { if (isRail()) return goTab(FREE[0][0]); openFree = !openFree; renderTabs(); };
+    $("#side").querySelectorAll("[data-tip]").forEach((b) => {
+      b.onmouseenter = b.onfocus = () => { if (!isRail()) return; const r = b.getBoundingClientRect(), tip = $("#tip"); tip.textContent = b.dataset.tip; tip.style.transform = `translate(${r.right + 12}px, ${r.top + r.height / 2 - 14}px)`; tip.className = "on"; };
+      b.onmouseleave = b.onblur = () => { $("#tip").className = ""; };
+    });
+    $("#tip").className = "";
+    if (key && $("#side").querySelector(key)) $("#side").querySelector(key).focus({ preventScroll: true });
+  }
+  const short = { home: t("Home"), explorer: t("Explore") };
+  $("#tabs").innerHTML = NAV.slice(0, 4).map(([id, l]) => `<button data-tab="${id === "free" ? FREE[0][0] : id}" ${current(id === "free" ? inFree(tab) : id === tab)}>${ico(id)}<span class="name">${esc(short[id] || t(l))}</span></button>`).join("")
+    + `<button id="more" aria-haspopup="dialog" ${current(tab === "disks" || tab === "about")}>${ico("more")}<span>${esc(t("More"))}</span></button>`;
+  $("#tabs").querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => goTab(b.dataset.tab));
+  $("#more").onclick = openSheet;
+  $("#sub").hidden = !inFree(tab); $("#sub").style.display = inFree(tab) ? "" : "none";
+  $("#sub").innerHTML = FREE.map(([f, l]) => `<button data-tab="${f}" aria-pressed="${f === tab}">${esc(t(l))}</button>`).join("");
+  $("#sub").querySelectorAll("button").forEach((b) => b.onclick = () => goTab(b.dataset.tab));
+}
+function toggleRail() {
+  railPref = isRail() ? "0" : "1";
+  try { localStorage.setItem("wsldu-rail", railPref); } catch (e) { /* storage disabled */ }
+  renderTabs();
+}
+function openSheet() {
+  const s = $("#sheet");
+  s.innerHTML = `<button class="nav" data-go="disks">${ico("disks")}<span class="name">${esc(t("Virtual disks"))}</span><span class="num">${esc(badge("disks"))}</span></button>
+    <button class="nav" data-go="about">${ico("about")}<span class="name">${esc(t("About"))}</span><span class="num">v${esc(B.version)}</span></button>
+    <select class="btn" aria-label="Language">${$("#lang").innerHTML}</select><button class="nav" data-quit><span class="name">${esc(t("Quit"))}</span></button>`;
+  const sel = s.querySelector("select"); sel.value = B.lang; sel.onchange = () => { $("#lang").value = sel.value; $("#lang").onchange({ target: sel }); };
+  s.querySelectorAll("[data-go]").forEach((b) => b.onclick = () => { s.close(); goTab(b.dataset.go); });
+  s.querySelector("[data-quit]").onclick = () => { s.close(); $("#quit").click(); };
+  s.onclick = (e) => { if (e.target === s) s.close(); };
+  s.showModal();
+}
+async function openFind() {          // pages at once, then the folders of the scan root
+  const f = $("#find");
+  if (f.open) return;
+  const all = [...NAV.filter(([id]) => id !== "free"), ...FREE, ...LOW].map(([id, l]) => ({ icon: id, label: t(l), run: () => goTab(id) }));
+  let hits = all, at = 0;
+  f.innerHTML = `<input type="search" placeholder="${esc(t("Page or folder"))}" aria-label="${esc(t("Page or folder"))}" autocomplete="off"><div class="res"></div>`;
+  const inp = f.querySelector("input"), run = (h) => { f.close(); h.run(); };
+  const draw = () => {
+    f.querySelector(".res").innerHTML = hits.slice(0, 8).map((h, i) => `<button class="nav" tabindex="-1" ${i === at ? 'aria-current="true"' : ""}>${ico(h.icon)}<span class="name">${esc(h.label)}</span><span class="num">${esc(h.size || "")}</span></button>`).join("") || `<div class="empty">${esc(t("Nothing found."))}</div>`;
+    f.querySelectorAll(".res button").forEach((b, i) => b.onclick = () => run(hits[i]));
+  };
+  const filter = () => { const q = inp.value.trim().toLowerCase(); hits = all.filter((h) => h.label.toLowerCase().includes(q)); at = Math.min(at, Math.max(0, hits.length - 1)); draw(); };
+  inp.oninput = () => { at = 0; filter(); };
+  inp.onkeydown = (e) => {
+    const n = Math.min(8, hits.length);
+    if (n && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); at = (at + (e.key === "ArrowDown" ? 1 : n - 1)) % n; draw(); }
+    else if (e.key === "Enter" && hits[at]) { e.preventDefault(); run(hits[at]); }
+  };
+  f.onclick = (e) => { if (e.target === f) f.close(); };
+  draw(); f.showModal(); inp.focus();
+  try {
+    const d = await api("/api/tree");
+    const add = (c) => { if (c.dir) all.push({ icon: "explorer", label: c.path, size: human(c.size), run: () => openFolder(c.path) }); (c.kids || []).forEach(add); };
+    (d.children || []).forEach(add);
+    if (f.open) filter();
+  } catch (e) { /* pages only */ }
+}
+addEventListener("keydown", (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || $("#dlg").open || $("#sheet").open) return;
+  const k = e.key.toLowerCase();
+  if (k === "k") { e.preventDefault(); openFind(); }
+  if (k === "b" && innerWidth > 820) { e.preventDefault(); toggleRail(); }
+});
 
 // The anatomy of the virtual disk: what Linux uses, and the hatched "air" Windows still pays for.
 const anatBar = (used, air, cls = "") => {
@@ -298,27 +471,88 @@ const anatBar = (used, air, cls = "") => {
   return `<div class="bar ${cls}" role="img" aria-label="${esc(t("Used inside Linux"))} ${esc(human(used))}, ${esc(t("Empty, still on C:"))} ${esc(human(air))}">
     <i class="u" style="flex-basis:${(used / tot * 100).toFixed(2)}%"></i><i class="air" style="flex-basis:${(air / tot * 100).toFixed(2)}%"></i></div>`;
 };
-function renderMeters() {
-  const cur = W && !W.error ? (W.disks || []).find((d) => d.current) : null;
-  const drive = cur || (W && W.disks && W.disks[0]);
-  const used = cur && cur.used != null ? cur.used : (S ? S.used : null);
-  const fig = (k, v, swatch = "", key = false) => `<div class="${key ? "key" : ""}"><div class="k">${swatch}${esc(k)}</div><div class="v">${esc(v)}</div></div>`;
-  const head = `<div class="anat-head"><span class="t">${esc(cur ? t("{name} · ext4.vhdx on {drive}", { name: cur.name, drive: cur.drive }) : (S ? S.distro || "Linux" : ""))}</span>
-    ${cur && cur.reclaimable > 0 && tab !== "disks" ? `<a data-goto="disks">${esc(t("Give it back to Windows"))} →</a>` : ""}</div>`;
-  $("#meters").innerHTML = head + (cur ? anatBar(cur.used, cur.reclaimable) : `<div class="bar"><i class="u" style="flex-basis:100%"></i></div>`)
-    + `<div class="anat-legend">`
-    + fig(t("Used inside Linux"), used != null ? human(used) : "…", '<i style="background:var(--used)"></i>')
-    + fig(t("Empty, still on C:"), cur ? "~" + human(cur.reclaimable) : (W ? "—" : "…"), '<i class="air"></i>', true)
-    + fig(t("Virtual disk on Windows"), cur ? human(cur.size) : (W ? "—" : "…"))
-    + fig(drive ? t("{drive} free", { drive: drive.drive }) : t("Windows drive free"), drive ? `${human(drive.drive_free)} / ${human(drive.drive_total)}` : (W ? "—" : "…"))
-    + `</div>` + (W && W.error ? `<p class="sub" style="margin:8px 0 0">${esc(W.error)}</p>` : "");
-  const go = $("#meters").querySelector("[data-goto]");
-  if (go) go.onclick = () => { tab = "disks"; location.hash = tab; renderTabs(); load(); renderMeters(); };
+function renderMeters() { renderTabs(); if (tab === "home") renderHero(); }
+
+let heroShown = "";
+function renderHero() {
+  const el = $("#hero");
+  if (!el) return;
+  const cur = curDisk(), used = cur && cur.used != null ? cur.used : (S ? S.used : null);
+  const fig = (k, v, sw = "") => `<span>${sw}${esc(k)}<b>${esc(v)}</b></span>`;
+  const worth = cur && cur.reclaimable >= 1073741824;
+  const title = cur ? (worth ? t("{size} are empty, but still taken from Windows", { size: human(cur.reclaimable) }) : t("Almost nothing to give back to Windows"))
+    : (W ? t("{size} used inside Linux", { size: human(used) }) : t("Asking Windows…"));
+  const html = `<div class="hh"><div><h1>${esc(title)}</h1><p>${esc(cur ? t("{drive}\\ free: {free} / {total}", { drive: cur.drive, free: human(cur.drive_free), total: human(cur.drive_total) }) : (W && W.error) || "")}</p></div>
+    ${worth ? `<button class="btn primary" id="hgo">${esc(t("Give it back to Windows"))}</button>` : ""}</div>`
+    + (cur ? anatBar(cur.used, cur.reclaimable) : "") + `<div class="figs">${fig(t("Used inside Linux"), used != null ? human(used) : "…", '<i class="sw" style="background:var(--used)"></i>')}`
+    + (cur ? fig(t("Empty, still on C:").replace("C:", cur.drive), "~" + human(cur.reclaimable), '<i class="sw air"></i>') + fig(t("Virtual disk on Windows"), human(cur.size)) : "") + "</div>";
+  if (html === heroShown && el.innerHTML) return;
+  heroShown = html; el.innerHTML = html;
+  if ($("#hgo")) $("#hgo").onclick = () => goTab("disks");
+}
+
+// The hatched area between the two lines is the "air": same hatching as the bar.
+function chart(points) {
+  const W0 = 1000, H = 280, t0 = points[0][0], t1 = points[points.length - 1][0], peak = Math.max(...points.map((p) => p[2])), GB = 1073741824;
+  const step = ([1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].find((z) => peak / GB / z <= 4) || 2000) * GB, max = peak * 1.1, ticks = [];
+  for (let v = 0; v < max; v += step) ticks.push(v);
+  const fx = (s) => (s - t0) / (t1 - t0), fy = (v) => 1 - v / max, line = (k) => points.map((p) => `${(fx(p[0]) * W0).toFixed(1)},${(fy(p[k]) * H).toFixed(1)}`);
+  const pct = (k) => points.map((p) => `${(fx(p[0]) * 100).toFixed(2)}% ${(fy(p[k]) * 100).toFixed(2)}%`), used = line(1), size = line(2);
+  const day = (s) => new Date(s * 1000).toLocaleDateString(B.lang, { day: "numeric", month: "short" });
+  const last = W && W.last && W.last.date ? Date.parse(String(W.last.date).slice(0, 19)) / 1000 : 0, mark = last > t0 && last < t1 ? fx(last) : null;
+  const ns = 'vector-effect="non-scaling-stroke"';
+  return `<div class="chart"><div class="plot"><div class="air gap" style="clip-path:polygon(${[...pct(2), ...pct(1).reverse()].join(",")})"></div>
+    <svg viewBox="0 0 ${W0} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(t("Last 30 days"))}">
+    ${ticks.map((z) => `<path d="M0 ${fy(z) * H}H${W0}" stroke="var(--line)" ${ns}/>`).join("")}<polygon points="0,${H} ${used.join(" ")} ${W0},${H}" fill="var(--used)" opacity=".12"/>
+    <polyline points="${used.join(" ")}" fill="none" stroke="var(--used)" stroke-width="2" ${ns}/><polyline points="${size.join(" ")}" fill="none" stroke="var(--air)" stroke-width="2" ${ns}/>
+    ${mark !== null ? `<path d="M${mark * W0} 0V${H}" stroke="var(--muted)" stroke-dasharray="3 4" ${ns}/>` : ""}</svg>
+    ${ticks.map((z) => `<span class="y" style="top:${fy(z) * 100}%">${z ? esc(human(z).replace(/[.,]0 /, " ")) : 0}</span>`).join("")}
+    ${mark !== null ? `<span style="top:0;${mark > 0.6 ? `right:${100 - mark * 100}%;padding-right:8px` : `left:${mark * 100}%;padding-left:8px`}">${esc(t("Compaction"))}</span>` : ""}
+    <span class="x start" style="left:0">${esc(day(t0))}</span><span class="x" style="right:0">${esc(day(t1))}</span></div></div>`;
+}
+
+const grewRows = (n) => !GR || GR.pending ? `<div class="empty"><span class="spin"></span>${esc(t("Available once the scan is finished…"))}</div>`
+  : !GR.enabled ? `<div class="empty">${esc(t("The scan history is disabled."))}</div>`
+  : !GR.times.length ? `<div class="empty">${esc(t("First scan of this folder: run it again later to see what grew."))}</div>`
+  : GR.items.slice(0, n).map((r) => `<div class="row"><div class="num ${r.delta > 0 ? "up" : "down"}">${esc(signed(r.delta))}</div><div class="name mono" title="${esc(r.path)}"><bdi dir="ltr">${esc(r.path)}</bdi></div></div>`).join("")
+    || `<div class="empty">${esc(GR.error || t("No folder changed by {size} or more.", { size: human(10485760) }))}</div>`;
+
+async function loadSummaries() {       // for the overview and the figures of the menu
+  const [g, c] = await Promise.all([api("/api/growth").catch(() => null), api("/api/cleanup").catch(() => null)]);
+  if (g && !g.pending) GR = g;
+  if (c && !c.pending) CL = c;
+  renderTabs();
+  if (tab === "home" && $("#hgrew")) {
+    $("#hgrewt").textContent = GR && GR.since ? t("{size} since {date}", { size: signed(GR.total), date: new Date(GR.since * 1000).toLocaleDateString(B.lang, { dateStyle: "medium" }) }) : t("What grew");
+    $("#hgrew").innerHTML = grewRows(5);
+    const top = CL ? CL.items.filter((i) => i.cmd && !i.info_only && i.size).sort((a, b) => b.size - a.size).slice(0, 5) : null;
+    $("#hfreet").textContent = top ? t("~{size} to free inside Linux", { size: human(cleanTotal()) }) : t("Free up");
+    $("#hfree").innerHTML = top ? top.map((i) => `<div class="row"><div class="name">${esc(i.label)}</div><div class="num">${esc(human(i.size))}</div></div>`).join("") || `<div class="empty">${esc(CL.measuring ? t("measuring…") : t("Nothing found."))}</div>`
+      : `<div class="empty"><span class="spin"></span>${esc(t("measuring…"))}</div>`;
+  }
+  if (!c || c.pending || c.measuring || !g || g.pending) setTimeout(loadSummaries, 2500);
+}
+
+async function viewHome() {
+  view().className = "home"; heroShown = "";
+  const link = (id, l) => `<button class="btn" data-go="${id}">${esc(l)}</button>`;
+  view().innerHTML = `<div class="panel hero" id="hero"></div><div class="panel" id="hchart" hidden></div>
+    <div class="two"><div class="panel"><div class="toolbar"><span class="title" id="hgrewt">${esc(t("What grew"))}</span><div class="spacer"></div>${link("grew", t("See all"))}</div><div class="rows-mini" id="hgrew">${grewRows(5)}</div></div>
+    <div class="panel"><div class="toolbar"><span class="title" id="hfreet">${esc(t("Free up"))}</span><div class="spacer"></div>${link("clean", t("Choose"))}</div><div class="rows-mini end" id="hfree"></div></div></div>`;
+  view().querySelectorAll("[data-go]").forEach((b) => b.onclick = () => goTab(b.dataset.go));
+  renderHero(); loadSummaries();
+  await drawHistory();
+}
+async function drawHistory() {
+  const h = await api("/api/diskhistory"), el = $("#hchart");
+  if (!el) return;
+  el.hidden = !h.points.length;
+  el.innerHTML = `<div class="toolbar"><span class="title">${esc(t("Last 30 days"))}</span><div class="spacer"></div><span class="figs"><span><i class="sw" style="background:var(--used)"></i>${esc(t("Used inside Linux"))}</span><span><i class="sw air"></i>${esc(t("Empty, still on C:"))}</span></span></div>`
+    + (h.points.length > 1 ? chart(h.points) : `<div class="empty">${esc(t("The curve appears after a second day of use."))}</div>`);
 }
 
 function renderStatus() {
   if (!S) return;
-  $("#distro").textContent = (S.distro || "Linux") + (S.is_root ? " · root" : "") + " · v" + S.version;
   const sc = S.scan;
   $("#status").innerHTML = sc.done
     ? esc(t("{root}: {size} · {files} files · scanned in {secs}s", { root: sc.root, size: human(sc.bytes), files: fmtInt(sc.files), secs: Math.round(sc.elapsed) }))
@@ -362,7 +596,8 @@ async function poll() {
     S = await api("/api/state");
     renderStatus(); renderMeters();
     renderUpdate();
-    if (!wasDone && S.scan.done && ["explorer", "big", "regen", "grew"].includes(tab)) load();
+    if (!wasDone && S.scan.done && ["explorer", "regen", "grew"].includes(tab)) load();
+    if (!wasDone && S.scan.done) { GR = null; loadSummaries(); }
   } catch (e) { $("#status").textContent = t("Connection lost: wsldu is not running anymore."); }
   setTimeout(poll, S && S.scan.done && !S.docker.loading ? 5000 : 1000);
 }
@@ -370,6 +605,7 @@ async function poll() {
 async function loadWindows(refresh) {
   try { W = await api("/api/windows" + (refresh ? "?refresh=1" : "")); } catch (e) { W = { error: e.message, disks: [] }; }
   renderMeters();
+  if (tab === "home") drawHistory().catch(() => {});
 }
 
 // ---------------------------------------------------------------- views
@@ -438,7 +674,62 @@ async function deletePath(path, size) {
   load();
 }
 
+const modeBar = () => `<div class="seg">${[["map", t("Map")], ["list", t("List")], ["big", t("Big files")]].map(([m, l]) => `<button data-m="${m}" aria-pressed="${mode === m}">${esc(l)}</button>`).join("")}</div>`;
+const wireMode = () => view().querySelectorAll("[data-m]").forEach((b) => b.onclick = () => { mode = b.dataset.m; load(); });
+
+function squarify(kids, x, y, w, h) {                  // squarified treemap: [[item, x, y, width, height]]
+  const tot = kids.reduce((a, k) => a + k.size, 0) || 1, area = w * h, out = [];
+  let rest = kids.filter((k) => k.size > 0).sort((a, b) => b.size - a.size).map((k) => ({ k, a: k.size / tot * area }));
+  const add = (r) => r.reduce((a, c) => a + c.a, 0);
+  const worst = (r, s) => { const q = add(r); return Math.max(...r.map((c) => Math.max(s * s * c.a / (q * q), q * q / (s * s * c.a)))); };
+  while (rest.length && w > 0.5 && h > 0.5) {
+    const s = Math.min(w, h), r = [rest[0]];
+    let i = 1;
+    while (i < rest.length && worst([...r, rest[i]], s) <= worst(r, s)) r.push(rest[i++]);
+    rest = rest.slice(i);
+    const q = add(r) / s;
+    let p = 0;
+    for (const c of r) { const l = c.a / q; out.push(w >= h ? [c.k, x, y + p, q, l] : [c.k, x + p, y, l, q]); p += l; }
+    if (w >= h) { x += q; w -= q; } else { y += q; h -= q; }
+  }
+  return out;
+}
+
+let mapData = null;
+function drawMap() {
+  const el = $("#map");
+  if (!el || !mapData) return;
+  const cells = [], title = 44;
+  // What the list of children leaves out (small files, more entries) stays in the picture as one block.
+  const full = (node, kids) => { const left = node.size - kids.reduce((a, k) => a + k.size, 0); return left > node.size * 0.002 ? [...kids, { rest: true, name: t("small files and the rest"), size: left }] : kids; };
+  const draw = (list, x, y, w, h, deep) => {
+    for (const [k, a, b, c, e] of squarify(list, x, y, w, h)) {
+      if (c < 5 || e < 5) continue;
+      const nest = !deep && k.dir && !k.regen && k.kids && k.kids.length && c > 150 && e > 160;
+      cells.push({ k, a, b, c, e, nest, deep });
+      if (nest) draw(full(k, k.kids), a + 6, b + title, c - 12, e - title - 6, true);
+    }
+  };
+  draw(full(mapData, mapData.children.slice(0, 80)), 0, 0, el.clientWidth, el.clientHeight, false);
+  el.innerHTML = cells.map(({ k, a, b, c, e, nest, deep }, i) => {
+    const enter = k.dir && !k.regen, on = !k.rest && SEL.has("p:" + k.path), big = c > 56 && e > 56;
+    return `<button class="cell ${k.regen ? "regen" : ""} ${nest ? "grp" : ""} ${deep ? "in" : ""} ${k.rest ? "small" : ""}" data-i="${i}" ${k.rest ? 'tabindex="-1"' : enter ? "" : `aria-pressed="${on}"`}
+      title="${esc(k.path || k.name)} · ${esc(human(k.size))}" aria-label="${esc(k.name)}, ${esc(human(k.size))}" style="left:${a.toFixed(1)}px;top:${b.toFixed(1)}px;width:${c.toFixed(1)}px;height:${e.toFixed(1)}px">${big ? `<b>${esc(k.name)}</b><span>${esc(human(k.size))}${k.grew && c > 150 ? ` <span class="${k.grew > 0 ? "up" : "down"}">${esc(signed(k.grew))}</span>` : ""}</span>` : ""}</button>`;
+  }).join("");
+  el.querySelectorAll(".cell").forEach((b) => b.onclick = () => {
+    const { k } = cells[b.dataset.i];
+    if (k.rest) return;
+    if (k.dir && !k.regen) { cwd = k.path; return load(); }
+    const it = { type: "path", path: k.path, size: k.size, label: k.path + (k.dir ? "/" : "") }, key = selKey(it);
+    if (SEL.has(key)) SEL.delete(key); else SEL.set(key, it);
+    b.setAttribute("aria-pressed", SEL.has(key)); renderSelBar();
+  });
+}
+let mapWas = "";
+const mapSize = new ResizeObserver(([e]) => { const k = `${e.contentRect.width}x${e.contentRect.height}`; if (k !== mapWas) { mapWas = k; drawMap(); } });
+
 async function viewExplorer() {
+  if (mode === "big") return viewBig();
   const d = await api("/api/tree" + (cwd ? "?path=" + encodeURIComponent(cwd) : ""));
   if (d.pending) return view().innerHTML = pending(t("Scanning… (the other tabs are already usable)"));
   cwd = d.path;
@@ -446,13 +737,25 @@ async function viewExplorer() {
   const rows = d.children.slice();
   if (d.small.count) rows.push({ small: true, size: d.small.size, count: d.small.count });
   rows.sort((a, b) => b.size - a.size);
+  mapSize.disconnect();
   const crumbs = d.crumbs.map((c, i) => (i > 0 && !d.crumbs[i - 1].path.endsWith("/") ? '<span class="sep">/</span>' : "")
     + `<a data-path="${esc(c.path)}">${esc(i === 0 ? c.path : c.name)}</a>`).join("");
+  if (mode === "map") {
+    mapData = d;
+    view().innerHTML = `<div class="panel"><div class="toolbar"><div class="crumbs">${crumbs}</div><span class="dim num">${esc(human(d.size))}</span><div class="spacer"></div>${modeBar()}<button class="btn" id="rescan">${esc(t("Rescan"))}</button></div>
+      <div class="toolbar figs"><span><i class="sw" style="background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent)"></i>${esc(t("Regenerable"))}</span>${d.since ? `<span class="up">${esc(t("+ grew since {date}", { date: new Date(d.since * 1000).toLocaleDateString(B.lang, { dateStyle: "medium" }) }))}</span>` : ""}
+      <span>${esc(t("Click a folder to open it, a file or a green block to select it."))}</span></div>
+      ${d.size ? '<div class="map" id="map"></div>' : `<div class="empty">${esc(t("(empty)"))}</div>`}</div>`;
+    view().querySelectorAll(".crumbs a").forEach((a) => a.onclick = () => { cwd = a.dataset.path; load(); });
+    $("#rescan").onclick = rescan; wireMode(); drawMap();
+    if ($("#map")) mapSize.observe($("#map"));
+    return;
+  }
   const sel = rows.map((r) => r.small ? null : { type: "path", path: r.path, size: r.size, label: r.path + (r.dir ? "/" : "") });
   view().innerHTML = `<div class="panel">
     <div class="toolbar"><div class="crumbs">${crumbs}</div><div class="spacer"></div>
       <span class="dim num">${esc(human(d.size))} · ${esc(t("{n} files", { n: fmtInt(d.count) }))}</span>
-      <button class="btn" id="rescan">${esc(t("Rescan"))}</button></div>
+      ${modeBar()}<button class="btn" id="rescan">${esc(t("Rescan"))}</button></div>
     <div class="toolbar">${selAll()}<span class="dim" style="font-size:12.5px">${esc(t("Tip: shift+click selects a range; the selection is kept when you change folder."))}</span></div>
     <div class="rows-explorer">${rows.map((r, i) => {
       const frac = r.size / total;
@@ -484,21 +787,24 @@ async function viewExplorer() {
   if (first && document.activeElement === document.body) first.focus({ preventScroll: true });
   wireSel(sel);
   view().querySelectorAll("[data-del]").forEach((b) => b.onclick = () => { const r = rows[b.dataset.del]; deletePath(r.path, r.size); });
-  $("#rescan").onclick = async () => { await api("/api/rescan", { path: S ? S.root : undefined }); cwd = null; grewWhen = null; load(); };
+  $("#rescan").onclick = rescan; wireMode();
 }
+
+async function rescan() { await api("/api/rescan", { path: S ? S.root : undefined }); cwd = null; grewWhen = null; GR = null; if (S) S.scan.done = false; load(); }
 
 async function viewBig() {
   const d = await api("/api/bigfiles");
   if (d.pending) return view().innerHTML = pending(t("Available once the scan is finished…"));
   const sel = d.items.map((r) => ({ type: "path", path: r.path, size: r.size, label: r.path }));
   view().innerHTML = `<div class="panel"><div class="toolbar"><span class="title">${esc(t("{n} biggest files", { n: d.items.length }))}</span>
-    <div class="spacer"></div>${selAll()}</div>
+    <div class="spacer"></div>${selAll()}${modeBar()}</div>
     <div class="rows-simple">${d.items.map((r, i) => `<div class="row">${selBox(sel[i], i)}<div class="num">${esc(human(r.size))}</div>
       <div class="name mono click" data-go="${i}" tabindex="0" role="link" title="${esc(t("Open the folder"))}">${esc(r.path)}</div>
       <button class="icon" data-del="${i}" title="${esc(t("Delete"))}" aria-label="${esc(t("Delete"))}">${TRASH}</button></div>`).join("") || `<div class="empty">${esc(t("(empty)"))}</div>`}</div></div>`;
+  wireMode();
   view().querySelectorAll("[data-go]").forEach((el) => el.onkeydown = (e) => { if (e.key === "Enter") el.click(); });
   view().querySelectorAll("[data-go]").forEach((el) => el.onclick = () => {
-    const p = d.items[el.dataset.go].path; cwd = p.slice(0, p.lastIndexOf("/")) || "/"; tab = "explorer"; renderTabs(); load(); });
+    const p = d.items[el.dataset.go].path; mode = "list"; openFolder(p.slice(0, p.lastIndexOf("/")) || "/"); });
   view().querySelectorAll("[data-del]").forEach((b) => b.onclick = () => { const r = d.items[b.dataset.del]; deletePath(r.path, r.size); });
   wireSel(sel);
 }
@@ -521,7 +827,6 @@ async function viewRegen() {
 }
 
 let grewWhen = null;         // snapshot to compare with (null: the last one)
-const signed = (n) => (n >= 0 ? "+" : "-") + human(Math.abs(n));
 async function viewGrew() {
   const d = await api("/api/growth" + (grewWhen ? "?when=" + grewWhen : ""));
   if (d.pending) return view().innerHTML = pending(t("Available once the scan is finished…"));
@@ -542,7 +847,7 @@ async function viewGrew() {
     <div class="note">${esc(t("Each line counts only what is not already in another line. Snapshots stay on this machine."))}</div></div>`;
   $("#gwhen").onchange = (e) => { grewWhen = e.target.value; load(); };
   view().querySelectorAll(".row.click").forEach((el) => {
-    el.onclick = () => { cwd = d.items[el.dataset.i].path; tab = "explorer"; renderTabs(); load(); };
+    el.onclick = () => { openFolder(d.items[el.dataset.i].path); };
     el.onkeydown = (e) => { if (e.key === "Enter") el.click(); };
   });
 }
@@ -573,23 +878,43 @@ async function viewDocker() {
   wireSel(sel);
 }
 
+const PICK = new Set();       // cleanups ticked, kept while sizes are being measured
 async function viewClean() {
   const d = await api("/api/cleanup");
+  if (!d.pending) { CL = d; renderTabs(); }
   if (d.pending) return view().innerHTML = pending(t("Waiting for Docker information…"));
   const tot = d.items.reduce((a, r) => a + (r.cmd && !r.info_only ? r.size || 0 : 0), 0);
   view().innerHTML = `<div class="panel"><div class="toolbar"><span class="title">${esc(t("Suggested cleanups — ~{size} reclaimable", { size: human(tot) }))}</span>
       ${d.measuring ? `<span class="dim"><span class="spin"></span>${esc(t("measuring…"))}</span>` : ""}
       <div class="spacer"></div><button class="btn" id="cref">${esc(t("Measure again"))}</button></div>
-    <div class="rows-clean">${d.items.map((it, i) => `<div class="row"><div class="num">${it.size != null ? esc(human(it.size)) : (d.measuring && it.measure ? "…" : "—")}</div>
+    <div class="rows-clean" id="cleanrows">${d.items.map((it, i) => `<div class="row">${it.cmd && !it.info_only ? `<input type="checkbox" class="sel" data-c="${esc(it.id)}" ${PICK.has(it.id) ? "checked" : ""} aria-label="${esc(it.label)}">` : "<span></span>"}<div class="num">${it.size != null ? esc(human(it.size)) : (d.measuring && it.measure ? "…" : "—")}</div>
       <div style="min-width:0"><div class="name">${esc(it.label)}${it.root && !(S && S.is_root) ? '<span class="tag root">root</span>' : ""}</div>
         <div class="sub mono">${it.cmd ? "$ " + esc(it.cmd) : esc(t("(no command — open it in the explorer)"))}</div>
         ${it.warn ? `<div class="sub" style="color:var(--warn)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.5 20h19L12 4zM12 10v4M12 17h.01"/></svg>${esc(it.warn)}</div>` : ""}</div>
       ${it.cmd ? `<button class="btn" data-run="${i}">${esc(it.info_only ? t("Show") : t("Clean"))}</button>`
-               : `<button class="btn" data-open="${i}">${esc(t("Explore"))}</button>`}</div>`).join("")}</div></div>`;
+               : `<button class="btn" data-open="${i}">${esc(t("Explore"))}</button>`}</div>`).join("")}</div>
+    <div class="toolbar" style="border:0"><span id="cinfo" class="num"></span><div class="spacer"></div><button class="btn primary" id="crun">${esc(t("Clean selected"))}</button></div></div>`;
+  const chosen = () => d.items.filter((i) => i.cmd && !i.info_only && PICK.has(i.id));
+  const info = () => { const l = chosen(); $("#cinfo").textContent = t("{n} selected · {size}", { n: l.length, size: human(l.reduce((a, i) => a + (i.size || 0), 0)) }); $("#crun").disabled = !l.length; };
+  view().querySelectorAll("[data-c]").forEach((b) => b.onchange = () => { if (b.checked) PICK.add(b.dataset.c); else PICK.delete(b.dataset.c); info(); });
+  info();
+  $("#crun").onclick = async (e) => {
+    const btn = e.currentTarget, l = chosen();
+    if (!await confirmBox(t("Run {n} cleanup(s)?", { n: l.length }), `<pre>${esc(l.map((i) => `${human(i.size).padStart(10)}  ${i.label}\n            $ ${i.cmd}${i.warn ? "\n            ! " + i.warn : ""}`).join("\n"))}</pre><p>${esc(t("This cannot be undone."))}</p>`, t("Run"))) return;
+    const log = [];
+    await busy(btn, async () => {
+      for (const i of l) {
+        const res = await api("/api/cleanup/run", { id: i.id });
+        if (res.ok) PICK.delete(i.id);
+        log.push(`${res.ok ? "✓" : "✗"} ${i.label}${res.ok ? "" : "\n   " + (res.message || res.output || "")}`);
+      }
+    });
+    if (log.length) await dialog({ title: t("Done"), html: `<pre>${esc(log.join("\n"))}</pre>`, buttons: [{ label: t("Close"), value: true, cls: "primary" }] });
+    await api("/api/cleanup/refresh", {}); load();
+  };
   if (d.measuring) setTimeout(() => tab === "clean" && load(), 1500);
   $("#cref").onclick = async () => { await api("/api/cleanup/refresh", {}); load(); };
-  view().querySelectorAll("[data-open]").forEach((b) => b.onclick = () => {
-    cwd = d.items[b.dataset.open].paths[0]; tab = "explorer"; renderTabs(); load(); });
+  view().querySelectorAll("[data-open]").forEach((b) => b.onclick = () => { openFolder(d.items[b.dataset.open].paths[0]); });
   view().querySelectorAll("[data-run]").forEach((b) => b.onclick = async () => {
     const it = d.items[b.dataset.run];
     if (!it.info_only && !await confirmBox(it.label, `<p class="mono">$ ${esc(it.cmd)}</p>${it.warn ? `<div class="warnbox" style="margin:8px 0"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.5 20h19L12 4zM12 10v4M12 17h.01"/></svg>${esc(it.warn)}</div>` : ""}`, t("Run"))) return;
@@ -598,10 +923,12 @@ async function viewClean() {
   });
 }
 
+let DISKS = null;            // .vhdx files to compact (null: not chosen yet, the current distro)
 async function viewDisks() {
   if (!W) { view().innerHTML = pending(t("Asking Windows…")); await loadWindows(); }
   const w = W;
   if (w.error) return view().innerHTML = `<div class="panel"><div class="warnbox">${esc(w.error)}</div></div>`;
+  if (DISKS === null) DISKS = new Set(w.disks.filter((d) => d.current).map((d) => d.win));
   const drives = {};
   for (const d of w.disks) if (d.drive_free != null) drives[d.drive] = d;
   const last = w.last;
@@ -610,7 +937,7 @@ async function viewDisks() {
     <div class="toolbar"><span class="title">${esc(t("WSL virtual disks (Windows side)"))}</span><div class="spacer"></div>
       <button class="btn" id="wref">${esc(t("Refresh"))}</button></div>
     <div class="disks">${w.disks.map((d) => `<div class="disk ${d.current ? "current" : ""}">
-      <div><div class="dn">${esc(d.name)} ${d.current ? `<span class="tag regen">${esc(t("this distro"))}</span>` : ""}${d.kind === "docker" ? '<span class="tag root">Docker Desktop</span>' : ""}</div>
+      <div><div class="dn"><label><input type="checkbox" data-disk="${esc(d.win)}" ${DISKS.has(d.win) ? "checked" : ""}>${esc(d.name)}</label> ${d.current ? `<span class="tag regen">${esc(t("this distro"))}</span>` : ""}${d.kind === "docker" ? '<span class="tag root">Docker Desktop</span>' : ""}</div>
       <div class="dp">${esc(d.win)}</div></div><div class="ds">${esc(human(d.size))}</div>
       ${d.current ? anatBar(d.used, d.reclaimable) + `<div class="gain">${esc(t("Linux uses {used} → about {rec} can be given back to Windows.", { used: human(d.used), rec: human(d.reclaimable) }))}</div>` : ""}
       </div>`).join("") || `<div class="empty">${esc(t("No virtual disk found."))}</div>`}</div>
@@ -636,12 +963,17 @@ async function viewDisks() {
     </div></div>`;
   $("#wref").onclick = (e) => busy(e.currentTarget, async () => { await loadWindows(true); load(); });
   $("#fstrim").onclick = (e) => busy(e.currentTarget, async () => outputBox(await api("/api/fstrim", {})));
+  const upd = () => { $("#c-int").disabled = $("#c-sil").disabled = !w.disks.some((d) => DISKS.has(d.win)); };
+  view().querySelectorAll("[data-disk]").forEach((b) => b.onchange = () => { if (b.checked) DISKS.add(b.dataset.disk); else DISKS.delete(b.dataset.disk); upd(); });
+  upd();
   const compact = async (silent, btn) => {
+    const list = w.disks.filter((d) => DISKS.has(d.win));
+    if (!list.length) return;
     const ok = await confirmBox(silent ? t("Compact silently?") : t("Compact now?"),
-      `<p>${esc(t("WSL will be stopped (this page too). Disks:"))}</p><pre>${esc(w.disks.map((d) => `${human(d.size).padStart(10)}  ${d.win}`).join("\n"))}</pre>`, t("Compact"));
+      `<p>${esc(t("WSL will be stopped (this page too). Disks:"))}</p><pre>${esc(list.map((d) => `${human(d.size).padStart(10)}  ${d.win}`).join("\n"))}</pre>`, t("Compact"));
     if (!ok) return;
     await busy(btn, async () => {
-      const r = await api("/api/compact", { silent });
+      const r = await api("/api/compact", { silent, paths: list.length === w.disks.length ? undefined : list.map((d) => d.win) });   // all: the silent task can be used
       await outputBox(r);
     });
   };
@@ -658,6 +990,25 @@ async function viewDisks() {
     if (!await confirmBox(t("Remove the silent compaction task?"), "", t("Remove"))) return;
     await busy(btn, async () => { await outputBox(await api("/api/task/uninstall", {})); await loadWindows(true); load(); });
   };
+}
+
+async function viewAbout() {
+  const r = (k, v) => `<div class="row"><div class="dim">${esc(k)}</div><div>${v}</div></div>`;
+  const a = (href, text) => `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>`;
+  const kinds = { pyz: t("single file"), git: t("git checkout"), pip: "pip / pipx" };
+  const panel = (title, rows) => `<div class="panel" style="margin-top:20px"><div class="toolbar"><span class="title">${esc(title)}</span></div><div class="rows-about">${rows}</div></div>`;
+  view().innerHTML = `<div class="panel hero"><div class="hh"><div><h1 class="brand">wsl<span>du</span></h1>
+      <p>${esc(t("Find what fills your WSL disk, clean it up, and give the space back to Windows."))}</p></div>
+      <button class="btn" id="upcheck">${esc(t("Check for updates"))}</button></div></div>`
+    + panel(t("This installation"), r(t("Version"), `<span class="mono">${esc(B.version)}</span> · ${a(`${B.repo}/releases/tag/v${B.version}`, t("release notes"))}`)
+      + r(t("Installed as"), esc(kinds[B.install] || B.install)) + r("Python", `<span class="mono">${esc(B.python)}</span>`) + r(t("License"), a(B.repo + "/blob/main/LICENSE", "MIT")) + r(t("Author"), a("https://github.com/koffijoel", "Koffi Joel")))
+    + panel(t("Links"), r(t("Source code"), a(B.repo, B.repo.replace("https://", ""))) + r(t("Website"), a("https://koffijoel.github.io/wsldu/", "koffijoel.github.io/wsldu"))
+      + r(t("What changed"), a(B.repo + "/blob/main/CHANGELOG.md", "CHANGELOG")) + r(t("What is planned"), a(B.repo + "/blob/main/ROADMAP.md", "ROADMAP"))
+      + r(t("Report a problem"), `${a(B.repo + "/issues/new/choose", t("open an issue"))} · ${esc(t("add the output of `wsldu --doctor`")).replace(/`(.+?)`/, "<code>$1</code>")}`)
+      + r(t("Support the project"), a("https://www.patreon.com/koffijoel", "Patreon")))
+    + panel(t("Privacy"), `<div class="note" style="border:0">${esc(t("Everything stays on this machine. wsldu only asks GitHub for its latest version, once a day at most; WSLDU_NO_UPDATE_CHECK=1 disables it."))}</div>`)
+    + panel(t("Keyboard"), r(t("Search"), "<kbd>Ctrl K</kbd>") + r(t("Fold or unfold the menu"), "<kbd>Ctrl B</kbd>"));
+  $("#upcheck").onclick = (e) => busy(e.currentTarget, async () => { toast((await api("/api/update/check", {})).message); S = await api("/api/state"); renderUpdate(); });
 }
 
 async function viewPlan() {
@@ -698,9 +1049,11 @@ async function viewPlan() {
   };
 }
 
-const VIEWS = { plan: viewPlan, explorer: viewExplorer, big: viewBig, regen: viewRegen, docker: viewDocker, clean: viewClean, disks: viewDisks, grew: viewGrew };
+const VIEWS = { about: viewAbout, home: viewHome, plan: viewPlan, explorer: viewExplorer, regen: viewRegen, docker: viewDocker, clean: viewClean, disks: viewDisks, grew: viewGrew };
 async function load() {
-  try { await (VIEWS[tab] || viewExplorer)(); }
+  if (!VIEWS[tab]) tab = "home";
+  if (tab !== "home") view().className = "";
+  try { await VIEWS[tab](); }
   catch (e) { view().innerHTML = `<div class="panel"><div class="warnbox">${esc(e.message)}</div></div>`; }
 }
 
@@ -711,6 +1064,8 @@ $("#lang").innerHTML = Object.entries(B.langs || { en: "English" })
 $("#lang").value = B.lang;
 $("#lang").onchange = async (e) => { await api("/api/lang", { lang: e.target.value }); location.reload(); };
 $("#quit").textContent = t("Quit");
+$("#findm").innerHTML = ico("find"); $("#findm").setAttribute("aria-label", t("Search")); $("#findm").onclick = openFind;
+addEventListener("resize", renderTabs);
 $("#selclear").textContent = t("Clear selection");
 $("#seldel").textContent = t("Delete selected");
 $("#selclear").onclick = () => { SEL.clear(); renderSelBar(); load(); };
@@ -721,7 +1076,7 @@ $("#quit").onclick = async () => {
   document.body.innerHTML = `<main><div class="panel"><div class="empty">${esc(t("wsldu stopped. You can close this tab."))}</div></div></main>`;
 };
 window.addEventListener("hashchange", () => { const h = location.hash.slice(1); if (h && h !== tab && VIEWS[h]) { tab = h; renderTabs(); load(); } });
-renderTabs(); renderMeters(); poll(); load(); loadWindows();
+renderTabs(); poll(); load(); loadWindows(); if (tab !== "home") loadSummaries();
 </script>
 </body>
 </html>

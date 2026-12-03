@@ -6,6 +6,7 @@ and the Host header is checked (protects against DNS-rebinding from other web pa
 import json
 import os
 import pkgutil
+import platform
 import secrets
 import shutil
 import socket
@@ -22,6 +23,7 @@ from . import plan as plan_mod
 from .i18n import _
 
 MAX_CHILDREN = 1000
+MAX_NESTED = 24                # second level of the map
 MAX_OUTPUT = 20000
 RESUME = "WSLDU_WEB_TOKEN"     # token handed over to the new version after an update (not in argv: ps shows it)
 
@@ -41,6 +43,7 @@ class State:
         if os.environ.get("WSLDU_DEMO_WINDOWS"):
             self.docker.available = False
         self.docker.refresh_async()
+        self.base = (None, None)              # (scanner, snapshot before it), for the growth shown in the explorer
         self.cleanup = None
         self.measuring = False
         self.win = None
@@ -70,8 +73,20 @@ class State:
         while n is not None:
             crumbs.append(dict(name=n.name, path=n.path()))
             n = n.parent
+        if self.base[0] is not sc:
+            self.base = (sc, history.last_snapshot(sc))
+        snap = self.base[1]
+
+        def entry(c, nested=False):
+            d = node_json(c)
+            if snap and c.is_dir:
+                d["grew"] = history.delta(sc, snap, d["path"], c.size)
+            if nested and c.is_dir:
+                d["kids"] = [entry(k) for k in c.children[:MAX_NESTED]]
+            return d
         return dict(path=node.path(), size=node.size, count=node.count, crumbs=list(reversed(crumbs)),
-                    children=[node_json(c) for c in node.children[:MAX_CHILDREN]],
+                    since=snap["time"] if snap else None,
+                    children=[entry(c, nested=i < MAX_NESTED) for i, c in enumerate(node.children[:MAX_CHILDREN])],
                     hidden=max(0, len(node.children) - MAX_CHILDREN),
                     small=dict(size=node.small, count=node.nsmall))
 
@@ -128,7 +143,16 @@ class State:
         with self.win_lock:
             if self.win is None or refresh:
                 self.win = core.windows_info()
+                cur = next((d for d in self.win.get("disks") or [] if d.get("current")), None)
+                if cur and cur.get("used") is not None:
+                    history.record_disk(cur["used"], cur["size"])
             return self.win
+
+    def disk_history(self):
+        demo = os.environ.get("WSLDU_DEMO_WINDOWS")
+        if demo:
+            return dict(points=self.windows().get("history") or [])
+        return dict(points=history.disk_points(days=30))
 
     # ---- actions
     def act(self, name, body):
@@ -143,6 +167,9 @@ class State:
             self.docker.refresh_async()
             self.cleanup = None
             return dict(ok=True)
+        if name == "update/check":                     # only when asked: contacts GitHub
+            ok, msg = update.self_update(check_only=True)
+            return dict(ok=ok, message=msg)
         if name == "cleanup/refresh":
             self.cleanup = None
             return dict(ok=True)
@@ -308,7 +335,8 @@ class Handler(BaseHTTPRequestHandler):
                 return
             page = pkgutil.get_data("wsldu", "static/index.html").decode("utf-8")   # works inside wsldu.pyz
             boot = dict(token=self.state.token, lang=i18n.LANG, i18n=i18n.table(), version=__version__,
-                        langs=i18n.available(),
+                        langs=i18n.available(), repo="https://github.com/" + core.REPO,
+                        python=platform.python_version(), install=update.install_kind()[0],
                         plan=bool(self.state.plan_path))
             page = page.replace("/*__BOOT__*/", "window.BOOT = " + json.dumps(boot, ensure_ascii=False) + ";")
             return self.send(200, page.encode(), "text/html; charset=utf-8")
@@ -322,6 +350,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/tree": lambda: st.tree(q.get("path")),
             "/api/bigfiles": st.bigfiles,
             "/api/regen": st.regen,
+            "/api/diskhistory": st.disk_history,
             "/api/growth": lambda: st.growth(q.get("when")),
             "/api/docker": st.docker_data,
             "/api/cleanup": st.cleanup_data,
