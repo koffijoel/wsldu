@@ -4,6 +4,7 @@ import json
 import locale
 import os
 import sys
+import time
 
 from . import __version__, core, i18n
 from .i18n import _
@@ -32,6 +33,9 @@ def build_parser():
     mode.add_argument("--web", action="store_true", help=_("start the local web UI"))
     mode.add_argument("--report", action="store_true", help=_("print a report and exit"))
     mode.add_argument("--diff", action="store_true", help=_("scan, then show what grew since an earlier scan"))
+    mode.add_argument("--trash", action="store_true", help=_("list what is in the trash"))
+    mode.add_argument("--restore", metavar="ID", help=_("put a trash item back where it was"))
+    mode.add_argument("--empty-trash", action="store_true", help=_("delete for good everything in the trash (asks first)"))
     mode.add_argument("--clear-history", action="store_true", help=_("delete the scan history"))
     mode.add_argument("--compact", action="store_true",
                       help=_("fstrim + compact the WSL / Docker Desktop virtual disks on Windows"))
@@ -149,6 +153,28 @@ def cmd_diff(args, root, since):
         sys.exit(1)
 
 
+def cmd_trash(args):
+    from . import trash
+    if args.restore:
+        ok, msg = trash.restore(args.restore, interactive=True)
+        print(msg)
+        sys.exit(0 if ok else 1)
+    its = trash.items()
+    for it in its:
+        when = _("purged on {date}", date=time.strftime("%Y-%m-%d", time.localtime(it["purge"]))) if it["purge"] else ""
+        print(f"  {it['id']}  {core.human(it['size']):>10}  {it['path'].encode('utf-8', 'replace').decode()}  {when}")
+    total = core.human(sum(i["size"] for i in its))
+    print(_("{n} item(s) in the trash, {size} still used on the disk.", n=len(its), size=total))
+    if args.empty_trash and its:
+        if not sys.stdin.isatty():
+            sys.exit("wsldu: " + _("--empty-trash needs a human at a terminal."))
+        if input(_("Delete all of it for good? Type y to confirm: ")).strip().lower() not in _("y|yes").split("|"):
+            return
+        ok, freed, msg = trash.purge(interactive=True)
+        print(_("{size} freed inside Linux.", size=core.human(freed)) + ("" if ok else "\n" + msg))
+        sys.exit(0 if ok else 1)
+
+
 def install_skill():
     import pkgutil
     text = pkgutil.get_data("wsldu", "skill/SKILL.md")
@@ -203,6 +229,8 @@ def main(argv=None):
         ok, msg = update.self_update(check_only=args.check_update)
         print(msg)
         sys.exit(0 if ok else 1)
+    if args.trash or args.restore or args.empty_trash:
+        return cmd_trash(args)
     if args.clear_history:
         from . import history
         print(_("{n} snapshot(s) deleted.", n=history.clear()))

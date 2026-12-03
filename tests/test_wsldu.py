@@ -16,7 +16,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 STATE = tempfile.mkdtemp()
 atexit.register(shutil.rmtree, STATE, ignore_errors=True)
-os.environ["XDG_STATE_HOME"] = STATE               # never touch the real scan history
+os.environ["XDG_STATE_HOME"] = STATE               # never touch the real scan history, trash and settings
+os.environ["XDG_DATA_HOME"] = os.path.join(STATE, "data")
+os.environ["XDG_CONFIG_HOME"] = os.path.join(STATE, "config")
+os.environ.pop("WSLDU_TRASH_DAYS", None)
 
 from wsldu import core, i18n  # noqa: E402
 
@@ -364,6 +367,83 @@ class HistoryTest(unittest.TestCase):
         self.assertIn("Unreadable", self.h.changes(self.tree({"a": 50}, 2000))["error"])
 
 
+class TrashTest(unittest.TestCase):
+    def setUp(self):
+        from wsldu import trash
+        i18n.set_lang("en")
+        self.t = trash
+        trash.purge()
+        self.tmp = tempfile.mkdtemp()
+        make_tree(self.tmp)
+        self.target = os.path.join(self.tmp, "proj/node_modules")
+
+    def tearDown(self):
+        self.t.purge()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_undo(self):
+        self.assertEqual(self.t.remove(self.target, 4096)[0::2], (True, True))
+        self.assertFalse(os.path.exists(self.target))
+        it = self.t.items()[0]
+        self.assertEqual((it["path"], it["size"]), (self.target, 4096))
+        self.assertEqual(os.stat(os.path.join(self.t.folder(), it["id"], "meta.json")).st_mode & 0o777, 0o600)
+        shutil.rmtree(os.path.join(self.tmp, "proj"))            # the parent folder is created again
+        self.assertTrue(self.t.restore(it["id"])[0])
+        self.assertTrue(os.path.exists(os.path.join(self.target, "a/index.js")))
+        self.assertEqual(os.listdir(self.t.folder()), [])
+
+    def test_restore_never_overwrites(self):
+        self.t.put(self.target)
+        os.makedirs(self.target)
+        ident = self.t.items()[0]["id"]
+        self.assertFalse(self.t.restore(ident)[0])
+        self.assertEqual(len(self.t.items()), 1)
+        self.assertFalse(self.t.restore("../../etc")[0])
+
+    def test_purge(self):
+        self.t.put(self.target, 10)
+        self.t.put(os.path.join(self.tmp, "proj/big.bin"), 20)
+        self.t.purge(expired=True)
+        self.assertEqual(len(self.t.items()), 2)                  # too recent
+        meta = os.path.join(self.t.folder(), next(i["id"] for i in self.t.items() if i["size"] == 10), "meta.json")
+        with open(meta, "w") as f:
+            json.dump(dict(path=self.target, time=1000, size=10), f)
+        self.assertEqual(self.t.purge(expired=True), (True, 10, ""))
+        self.assertEqual([i["size"] for i in self.t.items()], [20])
+        self.assertEqual(self.t.purge()[1], 20)
+
+    def test_symlink_target_is_safe(self):
+        link = os.path.join(self.tmp, "link")
+        os.symlink(self.target, link)
+        self.assertTrue(self.t.put(link)[0])
+        self.t.purge()
+        self.assertTrue(os.path.exists(self.target))
+
+    def test_refusals(self):
+        from unittest import mock
+        self.assertFalse(self.t.put("/usr")[0])
+        self.t.put(self.target)
+        self.assertFalse(self.t.put(self.t.folder())[0])
+        self.assertFalse(self.t.put(os.path.dirname(self.t.folder()))[0])
+        big, real = os.path.join(self.tmp, "proj/big.bin"), os.lstat
+        with mock.patch.object(self.t.os, "lstat", side_effect=lambda p: mock.Mock(st_dev=-1) if p == big else real(p)):
+            ok, msg = self.t.put(big)
+        self.assertFalse(ok)
+        self.assertIn("another filesystem", msg)
+        self.assertTrue(os.path.exists(big))
+
+    def test_disabled_means_permanent(self):
+        from unittest import mock
+        self.t.set_days(30)
+        self.assertEqual(self.t.days(), 30)
+        self.t.set_days(7)
+        with self.assertRaises(ValueError):
+            self.t.set_days(1)
+        with mock.patch.dict(os.environ, WSLDU_TRASH_DAYS="0"):
+            self.assertEqual(self.t.remove(self.target)[0::2], (True, False))
+        self.assertEqual(self.t.items(), [])
+
+
 class WebTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -452,8 +532,18 @@ class WebTest(unittest.TestCase):
         oks = [r["ok"] for r in res["results"]]
         self.assertEqual(oks, [True, True, False, False, False])
         self.assertFalse(os.path.exists(a) or os.path.exists(b))
-        self.assertGreater(res["freed"], 0)
+        self.assertGreater(res["trashed"], 0)
+        self.assertEqual(res["freed"], 0)
         self.assertEqual(res["results"][0]["key"], "p:" + a)
+
+    def test_trash(self):
+        path = self.tmp + "/notrust/target"
+        res = self.call("/api/delete", {"path": path})
+        self.assertTrue(res["trashed"])
+        it = next(i for i in self.call("/api/trash")["items"] if i["path"] == path)
+        self.assertFalse(self.call("/api/trash/purge", {})["ok"])          # an empty body never empties the trash
+        self.assertTrue(self.call("/api/trash/restore", {"id": it["id"]})["ok"])
+        self.assertTrue(os.path.exists(path))
 
     def test_growth(self):
         res = self.call("/api/growth")

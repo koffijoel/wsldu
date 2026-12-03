@@ -62,7 +62,7 @@ and [any language can be added](#translations) with a single JSON file.
 
 ## Install
 
-wsldu is a single 60 KB file. It only needs `python3`, which Ubuntu and Debian on WSL already have.
+wsldu is a single file of about 100 KB. It only needs `python3`, which Ubuntu and Debian on WSL already have.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/koffijoel/wsldu/main/install.sh | sh
@@ -112,7 +112,7 @@ wsldu --doctor        # check the setup (--json for scripts); user names are mas
 
 ### Terminal UI
 
-`1`-`7` or `Tab` switch tabs, arrows / `j` `k` move, `Enter` opens, `space` marks (multi-select),
+`1`-`8` or `Tab` switch tabs, arrows / `j` `k` move, `Enter` opens, `space` marks (multi-select),
 `d` deletes the current or marked items (always asks first), `r` rescans, `w` opens the web UI,
 `?` shows help, `q` quits.
 
@@ -228,8 +228,11 @@ Then ask: *"my WSL disk is full, what can I delete?"*. For other agents, point t
 
 ## Safety
 
-- **Every deletion asks first.** Deletions are permanent, so wsldu always shows the path or the
-  exact command before running it.
+- **Every deletion asks first**, and shows the path or the exact command before running it.
+- **Trash with undo.** Files and folders can go to a trash (`~/.local/share/wsldu/trash`) and be restored to their original path.
+  It works on the filesystem of your home folder. The space is freed only when an item is purged: by hand, or after 7 days when
+  wsldu runs. `wsldu --trash` lists it, `--restore ID` puts an item back, `--empty-trash` empties it. Docker objects and
+  cleanups never go to the trash: they are deleted for good.
 - **Protected paths.** System directories (`/`, `/usr`, `/etc`, `/var/lib/docker`...), your home
   folder itself, `~/.ssh`, `~/.gnupg`, `~/.config` and Windows drives are always refused.
 - **Validated Docker ids.** Docker object ids are checked before use, and commands are built
@@ -276,6 +279,7 @@ not needed.
 | `WSLDU_PROJECTS` | Project roots used to map Docker objects to folders, separated by `:`. Default: `project:projects:src:code:dev:work:repos:git:workspace`. |
 | `WSLDU_THREADS` | Maximum number of scan threads. |
 | `WSLDU_NO_UPDATE_CHECK=1` | Disable the daily update check. |
+| `WSLDU_TRASH_DAYS=30` | How long the trash keeps items (default 7; `0` disables the trash). |
 | `WSLDU_NO_HISTORY=1` | Do not record or read the scan history (same as `--no-history`). |
 
 ## Contributing

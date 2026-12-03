@@ -68,7 +68,7 @@ fichier JSON.
 
 ## Installation
 
-wsldu tient dans un seul fichier de 60 Ko. Il n'a besoin que de `python3`, déjà présent sur Ubuntu
+wsldu tient dans un seul fichier d'environ 100 Ko. Il n'a besoin que de `python3`, déjà présent sur Ubuntu
 et Debian dans WSL.
 
 ```sh
@@ -122,7 +122,7 @@ wsldu --doctor        # vérifier l'installation (--json pour les scripts) ; nom
 
 | Touche | Action |
 |---|---|
-| `1` à `7` ou `Tab` | changer d'onglet |
+| `1` à `8` ou `Tab` | changer d'onglet |
 | flèches, `j` / `k` | se déplacer |
 | `Entrée` | ouvrir |
 | `espace` | marquer (sélection multiple) |
@@ -256,6 +256,10 @@ les autres agents, indique-leur [`wsldu/skill/SKILL.md`](wsldu/skill/SKILL.md) o
 
 - **Toujours une confirmation.** Chaque suppression la demande, en affichant le chemin ou la
   commande exacte.
+- **Corbeille avec annulation.** Les fichiers et dossiers peuvent aller dans une corbeille (`~/.local/share/wsldu/trash`) et être
+  restaurés à leur emplacement d'origine. Elle fonctionne sur le système de fichiers de ton dossier personnel. L'espace n'est
+  libéré qu'à la purge : à la main, ou après 7 jours quand wsldu tourne. `wsldu --trash` la liste, `--restore ID` remet un élément,
+  `--empty-trash` la vide. Les objets Docker et les nettoyages n'y passent jamais : ils sont définitifs.
 - **Chemins protégés, toujours refusés :**
   - les dossiers système (`/`, `/usr`, `/etc`, `/var/lib/docker`…) ;
   - ton dossier home lui-même, ainsi que `~/.ssh`, `~/.gnupg` et `~/.config` ;
@@ -307,6 +311,7 @@ le compactage est inutile.
 | `WSLDU_PROJECTS` | Dossiers racines des projets, séparés par `:`. Ils servent à rattacher les objets Docker à leur projet. |
 | `WSLDU_THREADS` | Nombre maximal de threads pour l'analyse. |
 | `WSLDU_NO_UPDATE_CHECK=1` | Désactiver la vérification quotidienne des mises à jour. |
+| `WSLDU_TRASH_DAYS=30` | Durée de conservation dans la corbeille (7 par défaut ; `0` la désactive). |
 | `WSLDU_NO_HISTORY=1` | Ne pas enregistrer ni lire l'historique des analyses (comme `--no-history`). |
 
 ## Contribuer

@@ -1,14 +1,15 @@
 """Terminal UI (curses)."""
 import curses
+import math
 import os
 import threading
 import time
 
-from . import core, history
+from . import core, history, trash
 from .core import human, fmt_project, Node
 from .i18n import _
 
-TABS = ["1 Explorer", "2 Big files", "3 Regenerable", "4 Docker", "5 Cleanup", "6 VHDX", "7 What grew"]
+TABS = ["1 Explorer", "2 Big files", "3 Regenerable", "4 Docker", "5 Cleanup", "6 VHDX", "7 What grew", "8 Trash"]
 HELP = {
     0: "↑↓ move  →/Enter open  ←/Backspace up  space mark  d delete  r rescan  w web UI  ? help  q quit",
     1: "↑↓ move  Enter go to folder  space mark  d delete  ? help  q quit",
@@ -17,6 +18,7 @@ HELP = {
     4: "↑↓ move  Enter run cleanup  r measure again  ? help  q quit",
     5: "c compact  s compact silently  t fstrim  i/u install/remove silent task  r refresh  q quit",
     6: "↑↓ move  Enter go to folder  [ older scan  ] newer scan  r rescan  ? help  q quit",
+    7: "↑↓ move  Enter restore  d delete for good  e empty the trash  ? help  q quit",
 }
 
 
@@ -25,7 +27,9 @@ class App:
         self.scr = scr
         self.scanner = core.Scanner(root).start(history.save)
         self.base = None            # time of the snapshot to compare with (None: the last one)
+        self.bin = None             # (time, trash items)
         self.grew = (None, None)    # (key, result) of the last comparison
+        trash.purge_expired_async()
         self.docker = core.Docker()
         self.docker.refresh_async()
         self.tab = 0
@@ -70,6 +74,20 @@ class App:
         self.scr.nodelay(True)
         return k in (ord("y"), ord("Y"), ord("o"), ord("O"))
 
+    def ask_delete(self, what):
+        """None: cancelled, False: to the trash, True: for good."""
+        if not trash.days():
+            return True if self.ask(_("Delete {path} PERMANENTLY?", path=what)) else None
+        h, _w = self.scr.getmaxyx()
+        self.scr.move(h - 1, 0)
+        self.scr.clrtoeol()
+        self.put(h - 1, 0, _("{what}: t = move to the trash, p = delete PERMANENTLY, other key = cancel", what=what),
+                 self.color(3) | curses.A_BOLD)
+        self.scr.nodelay(False)
+        k = self.scr.getch()
+        self.scr.nodelay(True)
+        return {ord("t"): False, ord("T"): False, ord("p"): True, ord("P"): True}.get(k)
+
     def suspend(self, fn):
         """Leave curses, run fn() in the plain terminal, wait for Enter, come back."""
         curses.def_prog_mode()
@@ -95,11 +113,14 @@ class App:
         if core.is_protected(path):
             self.msg = _("Refused: {path} is a protected system path.", path=path)
             return False
-        if not self.ask(_("Delete {path} PERMANENTLY?", path=path)):
+        forever = self.ask_delete(path)
+        if forever is None:
             return False
-        ok, msg = core.delete_path(path)
-        if not ok and not core.IS_ROOT and os.path.lexists(path):     # retry with an interactive sudo
-            ok, msg = self.suspend(lambda: core.delete_path(path, interactive=True))
+        node = self.scanner.exact(path)
+        size = node.size if node else None
+        ok, msg, _t = trash.remove(path, size, permanent=forever)
+        if not ok and not core.IS_ROOT and os.path.lexists(path) and not os.access(os.path.dirname(path), os.W_OK):
+            ok, msg, _t = self.suspend(lambda: trash.remove(path, size, permanent=forever, interactive=True))   # interactive sudo
         if ok:
             self.scanner.forget(path)
         self.msg = msg
@@ -121,9 +142,10 @@ class App:
             return self.delete(path)
         paths = sorted(self.marked)
         total = sum(self.marked.values())
-        if not self.ask(_("Delete {n} marked item(s) PERMANENTLY ({size})?", n=len(paths), size=human(total))):
+        forever = self.ask_delete(_("{n} marked item(s), {size}", n=len(paths), size=human(total)))
+        if forever is None:
             return False
-        failed, freed = [], 0
+        failed, freed, kept = [], 0, 0
         for p in paths:
             if core.is_protected(p):
                 failed.append(p)
@@ -131,14 +153,16 @@ class App:
             if not os.path.lexists(p):                  # its parent was in the batch
                 self.scanner.forget(p)
                 continue
-            ok, _msg = core.delete_path(p)
+            ok, _msg, trashed = trash.remove(p, self.marked[p], permanent=forever)
             if ok:
-                freed += self.marked[p]
+                freed += 0 if trashed else self.marked[p]
+                kept += self.marked[p] if trashed else 0
                 self.scanner.forget(p)
             else:
                 failed.append(p)
         self.marked = {p: self.marked[p] for p in failed}
-        self.msg = _("{n} deleted · {size} freed", n=len(paths) - len(failed), size=human(freed))
+        self.msg = _("{n} in the trash · {size} freed when it is emptied", n=len(paths) - len(failed), size=human(kept)) \
+            if kept else _("{n} deleted · {size} freed", n=len(paths) - len(failed), size=human(freed))
         if failed:
             self.msg += " · " + _("{n} failed (still marked)", n=len(failed))
         return not failed
@@ -555,6 +579,39 @@ class App:
         elif k in (10, 13) and rows:
             self.go(self.scanner.find(rows[self.sel[6]]["path"]))
 
+    # ---- tab 8: trash
+    def draw_trash(self):
+        now = time.time()
+        if self.bin is None or now - self.bin[0] > 2:            # not at every frame
+            self.bin = (now, trash.items())
+        rows = self.bin[1]
+        _h, w = self.scr.getmaxyx()
+        self.header(2, " " + _("{n} item(s) in the trash, {size} still used on the disk.", n=len(rows),
+                               size=human(sum(r["size"] for r in rows))))
+
+        def render(i, it, y, selected):
+            attr = curses.A_REVERSE if selected else 0
+            left = max(0, math.ceil((it["purge"] - now) / 86400)) if it["purge"] else None
+            self.put(y, 0, " " * (w - 1), attr)
+            self.put(y, 0, f" {human(it['size']):>10}  " + (_("{n} d left", n=left) if left is not None else "—").rjust(14), attr | self.color(2))
+            self.put(y, 29, it["path"], attr)
+        self.page = self.draw_list(3, rows, render)
+        if not rows:
+            self.put(3, 2, _("The trash is empty.") if trash.days() else _("The trash is disabled: deletions are permanent."))
+
+    def key_trash(self, k):
+        rows = self.bin[1] if self.bin else []
+        self.list_nav(k, len(rows), self.page)
+        if not rows or k not in (10, 13, ord("d"), ord("e")):
+            return
+        it = rows[min(self.sel[7], len(rows) - 1)]
+        if k in (10, 13):
+            _ok, self.msg = trash.restore(it["id"])
+        elif self.ask(_("Delete for good: {what}?", what=it["path"] if k == ord("d") else _("the whole trash"))):
+            ok, freed, msg = trash.purge(it["id"] if k == ord("d") else None)
+            self.msg = _("{size} freed inside Linux.", size=human(freed)) if ok else msg
+        self.bin, self.sel[7] = None, 0
+
     def windows_action(self, label, fn):
         def go():
             print(label, flush=True)
@@ -589,7 +646,7 @@ class App:
             _("wsldu {v} — WSL disk space analyzer", v=core.__version__),
             "https://github.com/" + core.REPO,
             "",
-            _("1-7 / Tab    switch tab"),
+            _("1-8 / Tab    switch tab"),
             _("↑↓ PgUp PgDn Home End (or j/k)   move"),
             _("Enter / →    open folder · run cleanup"),
             _("← / Backspace   parent folder"),
@@ -622,9 +679,9 @@ class App:
                                           (curses.COLOR_BLUE, -1), (curses.COLOR_BLUE, -1)], 1):
                 curses.init_pair(i, fg, bg)
         draws = [self.draw_explorer, self.draw_bigfiles, self.draw_regen,
-                 self.draw_docker, self.draw_cleanup, self.draw_vhdx, self.draw_growth]
+                 self.draw_docker, self.draw_cleanup, self.draw_vhdx, self.draw_growth, self.draw_trash]
         keys = [self.key_explorer, self.key_bigfiles, self.key_regen,
-                self.key_docker, self.key_cleanup, self.key_vhdx, self.key_growth]
+                self.key_docker, self.key_cleanup, self.key_vhdx, self.key_growth, self.key_trash]
         show_help = False
         while True:
             self.scr.erase()
@@ -650,7 +707,7 @@ class App:
             elif k == ord("w"):
                 from . import web
                 self.suspend(lambda: web.serve(self.scanner.root_path))
-            elif ord("1") <= k <= ord("7"):
+            elif ord("1") <= k <= ord("8"):
                 self.tab = k - ord("1")
             elif k == 9:
                 self.tab = (self.tab + 1) % len(TABS)
