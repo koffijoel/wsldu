@@ -20,7 +20,7 @@ import json
 import os
 import sys
 
-from . import core
+from . import core, trash
 from .core import human
 from .i18n import _
 
@@ -89,7 +89,8 @@ def execute(item, cleanup, interactive=False):
     if not item["ok"]:
         return False, item["problem"]
     if item["type"] == "path":
-        return core.delete_path(item["path"], interactive=interactive)
+        ok, msg, item["trashed"] = trash.remove(item["path"], item["size"], interactive=interactive)
+        return ok, msg
     if item["type"] == "cleanup":
         c = next(c for c in cleanup if c["id"] == item["id"])
         rc, out = core.run_cleanup(c, interactive=interactive)
@@ -110,7 +111,9 @@ def apply_cli(path):
     items, cleanup = resolve(plan)
     total = sum(i["size"] or 0 for i in items if i["ok"])
     print(_("Up to {size} could be freed.", size=human(total)) + "\n")
-    freed, all_yes = 0, False
+    if trash.days():
+        print(_("Files and folders go to the trash; cleanups and Docker objects are deleted for good.") + "\n")
+    freed, kept, all_yes = 0, 0, False
     for it in items:
         head = f"[{it['n'] + 1}/{len(items)}] {human(it['size']) if it['size'] is not None else '—':>10}  {it['label']}"
         print(head)
@@ -132,6 +135,11 @@ def apply_cli(path):
                 continue
         ok, msg = execute(it, cleanup, interactive=True)
         if ok:
-            freed += it["size"] or 0
+            if it.get("trashed"):
+                kept += it["size"] or 0
+            else:
+                freed += it["size"] or 0
         print("      " + ("✓ " if ok else "✗ ") + (msg.splitlines()[-1] if msg else "") + "\n")
+    if kept:
+        print(_("{size} moved to the trash: the space is freed when it is emptied (`wsldu --empty-trash`).", size=human(kept)))
     print(_("Done: about {size} freed. Run `wsldu --compact` to give it back to Windows.", size=human(freed)))

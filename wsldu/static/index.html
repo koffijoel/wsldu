@@ -35,7 +35,7 @@ code, .mono { font-family: var(--mono); font-size: 12.5px; }
 #shell { display: grid; grid-template-columns: 280px minmax(0, 1fr); height: 100dvh; }
 .rail #shell { grid-template-columns: 68px minmax(0, 1fr); }
 #side { display: flex; flex-direction: column; gap: 12px; padding: 12px; min-height: 0; overflow-y: auto; }
-.rail #side .lb, .rail .brand { display: none; }
+.rail #side .lb, .rail #side .brand { display: none; }
 .sh { display: flex; align-items: center; justify-content: space-between; height: 40px; padding-left: 12px; flex: none; }
 .rail .sh { padding: 0; justify-content: center; }
 .brand { font-family: var(--mono); font-weight: 600; font-size: 18px; }
@@ -97,6 +97,7 @@ main:focus { outline: 0; }
 .cell b { font-weight: 500; } .cell b, .cell > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cell > span { font: 12px/16px var(--mono); color: var(--muted); }
 .cell[aria-pressed=true] { outline: 2px solid var(--accent); outline-offset: -2px; }
+.rows-trash .row { grid-template-columns: 86px minmax(0, 1fr) auto auto; }
 .rows-about .row { grid-template-columns: minmax(0, 200px) minmax(0, 1fr); } .rows-about .row > :last-child { overflow-wrap: anywhere; }
 .up { color: var(--warn); } .down { color: var(--accent); }
 #find { padding: 8px; margin-top: 12dvh; width: min(560px, calc(100vw - 24px)); animation: none !important; }
@@ -207,6 +208,8 @@ dialog .df { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 20
 
 #toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 9px 16px; border-radius: 8px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 80vw; }
 #toast.show { opacity: 1; }
+#toast.act { pointer-events: auto; }
+#toast button { background: none; border: 0; color: inherit; text-decoration: underline; cursor: pointer; padding: 4px 8px; margin-left: 8px; }
 .spin { display: inline-block; width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: s .8s linear infinite; vertical-align: -2px; margin-right: 6px; }
 @keyframes s { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spin, dialog[open] { animation: none; } *, *::before { transition-duration: 0s !important; } }
@@ -222,6 +225,8 @@ dialog .df { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 20
   .rows-docker .row > :nth-child(3) { display: none; }
   .rows-grew .row { grid-template-columns: 84px minmax(0, 1fr); }
   .rows-grew .row > :nth-child(2), .rows-grew .row > :nth-child(4) { display: none; }
+  .rows-trash .row { grid-template-columns: minmax(0, 1fr) auto auto; padding: 8px 12px; } .rows-trash .row > :nth-child(1) { text-align: left; } .rows-trash .row > :nth-child(2) { grid-column: 1 / -1; grid-row: 1; }
+  .rows-about .row { grid-template-columns: 110px minmax(0, 1fr); }
   #selbar { left: 12px; right: 12px; transform: none; flex-wrap: wrap; }
   .disk { grid-template-columns: minmax(0, 1fr); }
   .disk .ds { text-align: left; }
@@ -299,9 +304,14 @@ async function api(path, body) {
 }
 
 let toastTimer;
-function toast(msg) {
-  const el = $("#toast"); el.textContent = msg; el.classList.add("show");
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("show"), 4200);
+function toast(msg, undo) {
+  const el = $("#toast"); el.textContent = msg; el.classList.add("show"); el.classList.toggle("act", !!undo);
+  if (undo) {
+    const b = document.createElement("button"); b.textContent = t("Undo");
+    b.onclick = () => { el.classList.remove("show", "act"); undo(); };
+    el.appendChild(b);
+  }
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("show", "act"), undo ? 10000 : 4200);
 }
 
 function dialog({ title, html, buttons }) {
@@ -340,7 +350,7 @@ async function busy(btn, fn) {
 }
 
 // ---------------------------------------------------------------- state
-const NAV = [["home", "Overview"], ["explorer", "Explorer"], ["grew", "What grew"], ["free", "Free up"], ["disks", "Virtual disks"]];
+const NAV = [["home", "Overview"], ["explorer", "Explorer"], ["grew", "What grew"], ["free", "Free up"], ["disks", "Virtual disks"], ["trash", "Trash"]];
 const FREE = [["clean", "Cleanup"], ["regen", "Regenerable"], ["docker", "Docker"]];
 if (B.plan) FREE.unshift(["plan", "AI plan"]);
 const LOW = [["about", "About"]];
@@ -349,8 +359,8 @@ const inFree = (id) => FREE.some(([f]) => f === id);
 let mode = "map";            // explorer: map, list or big files
 let tab = location.hash.slice(1) || (B.plan ? "plan" : "home");
 if (tab === "big") { tab = "explorer"; mode = "big"; }
-let cwd = null, S = null, W = null, CL = null, GR = null;      // state, Windows, cleanup, growth
-const ICONS = { about: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v5M12 8h.01", home: "M3 11l9-8 9 8v10h-6v-7H9v7H3z", explorer: "M3 6h7l2 2h9v12H3z", grew: "M3 17l6-6 4 4 8-9M15 6h6v6", free: "M4 20h16M6 20l2-9h8l2 9M12 11V3",
+let cwd = null, S = null, W = null, CL = null, GR = null, TR = null;      // state, Windows, cleanup, growth
+const ICONS = { trash: "M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14", about: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v5M12 8h.01", home: "M3 11l9-8 9 8v10h-6v-7H9v7H3z", explorer: "M3 6h7l2 2h9v12H3z", grew: "M3 17l6-6 4 4 8-9M15 6h6v6", free: "M4 20h16M6 20l2-9h8l2 9M12 11V3",
   disks: "M3 5h18v14H3zM7 15h.01M11 15h6", more: "M5 12h.01M12 12h.01M19 12h.01", find: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l5 5", rail: "M3 4h18v16H3zM9 4v16", down: "M6 9l6 6 6-6" };
 const ico = (n) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[n] || ICONS.free}"/></svg>`;
 let railPref = null, openFree = true;
@@ -363,6 +373,7 @@ const signed = (n) => (n >= 0 ? "+" : "-") + human(Math.abs(n));
 function badge(id) {
   if (id === "grew") return GR && GR.since ? signed(GR.total) : "";
   if (id === "free") return cleanTotal() ? "~" + human(cleanTotal()) : "";
+  if (id === "trash") return TR && TR.total ? human(TR.total) : "";
   return id === "disks" && curDisk() ? "~" + human(curDisk().reclaimable) : "";
 }
 
@@ -408,7 +419,7 @@ function renderTabs() {
   }
   const short = { home: t("Home"), explorer: t("Explore") };
   $("#tabs").innerHTML = NAV.slice(0, 4).map(([id, l]) => `<button data-tab="${id === "free" ? FREE[0][0] : id}" ${current(id === "free" ? inFree(tab) : id === tab)}>${ico(id)}<span class="name">${esc(short[id] || t(l))}</span></button>`).join("")
-    + `<button id="more" aria-haspopup="dialog" ${current(tab === "disks" || tab === "about")}>${ico("more")}<span>${esc(t("More"))}</span></button>`;
+    + `<button id="more" aria-haspopup="dialog" ${current(["disks", "trash", "about"].includes(tab))}>${ico("more")}<span>${esc(t("More"))}</span></button>`;
   $("#tabs").querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => goTab(b.dataset.tab));
   $("#more").onclick = openSheet;
   $("#sub").hidden = !inFree(tab); $("#sub").style.display = inFree(tab) ? "" : "none";
@@ -423,6 +434,7 @@ function toggleRail() {
 function openSheet() {
   const s = $("#sheet");
   s.innerHTML = `<button class="nav" data-go="disks">${ico("disks")}<span class="name">${esc(t("Virtual disks"))}</span><span class="num">${esc(badge("disks"))}</span></button>
+    <button class="nav" data-go="trash">${ico("trash")}<span class="name">${esc(t("Trash"))}</span><span class="num">${esc(badge("trash"))}</span></button>
     <button class="nav" data-go="about">${ico("about")}<span class="name">${esc(t("About"))}</span><span class="num">v${esc(B.version)}</span></button>
     <select class="btn" aria-label="Language">${$("#lang").innerHTML}</select><button class="nav" data-quit><span class="name">${esc(t("Quit"))}</span></button>`;
   const sel = s.querySelector("select"); sel.value = B.lang; sel.onchange = () => { $("#lang").value = sel.value; $("#lang").onchange({ target: sel }); };
@@ -518,7 +530,8 @@ const grewRows = (n) => !GR || GR.pending ? `<div class="empty"><span class="spi
     || `<div class="empty">${esc(GR.error || t("No folder changed by {size} or more.", { size: human(10485760) }))}</div>`;
 
 async function loadSummaries() {       // for the overview and the figures of the menu
-  const [g, c] = await Promise.all([api("/api/growth").catch(() => null), api("/api/cleanup").catch(() => null)]);
+  const [g, c, b] = await Promise.all([api("/api/growth").catch(() => null), api("/api/cleanup").catch(() => null), api("/api/trash").catch(() => null)]);
+  if (b) TR = b;
   if (g && !g.pending) GR = g;
   if (c && !c.pending) CL = c;
   renderTabs();
@@ -646,30 +659,50 @@ function renderSelBar() {
   bar.querySelector(".selinfo").textContent = t("{n} selected · {size}", { n: SEL.size, size: human(size) });
 }
 
+// Files and folders: trash or for good. Returns null (cancelled), {permanent: false} or {permanent: true}.
+async function askDelete(title, html, size, docker) {
+  const gone = t("{size} will be freed. This cannot be undone.", { size: human(size) });
+  if (!B.trash) return await confirmBox(title, html + `<p>${esc(gone)}</p>`, t("Delete permanently")) ? { permanent: true } : null;
+  const r = await dialog({ title, html: html + `<p>${esc(t("In the trash, it can be restored for {n} days, and the space is freed only when it is purged.", { n: B.trash }))}</p>`
+    + (docker ? `<div class="warnbox" style="margin:8px 0">${esc(t("Docker objects never go to the trash: they are deleted for good."))}</div>` : ""),
+  buttons: [{ label: t("Cancel"), value: "" }, { label: t("Delete permanently"), value: "forever", cls: "danger" }, { label: t("Move to the trash"), value: "trash", cls: "primary" }] });
+  return r === "trash" || r === "forever" ? { permanent: r === "forever" } : null;
+}
+async function refreshTrash() { try { TR = await api("/api/trash"); B.trash = TR.days; renderTabs(); } catch (e) { /* next time */ } }
+async function restoreItem(id) {
+  const r = await api("/api/trash/restore", { id });
+  toast(r.ok ? r.message + " · " + t("Rescan to see it in the explorer") : r.message);
+  await refreshTrash();
+  if (tab === "trash") load();
+}
+
 async function deleteSelected(btn) {
   const items = [...SEL.values()];
   const size = items.reduce((a, x) => a + (x.size || 0), 0);
   const list = items.map((x) => `${human(x.size).padStart(10)}  ${x.label}`).join("\n");
-  if (!await confirmBox(t("Delete {n} item(s) permanently?", { n: items.length }),
-    `<pre>${esc(list)}</pre><p>${esc(t("{size} will be freed. This cannot be undone.", { size: human(size) }))}</p>`, t("Delete"))) return;
+  const paths = items.some((x) => x.type === "path"), docker = items.some((x) => x.type === "docker"), title = t("Delete {n} item(s)?", { n: items.length });
+  const how = paths ? await askDelete(title, `<pre>${esc(list)}</pre>`, size, docker)
+    : await confirmBox(title, `<pre>${esc(list)}</pre><p>${esc(t("{size} will be freed. This cannot be undone.", { size: human(size) }))}</p>`, t("Delete permanently")) ? { permanent: true } : null;
+  if (!how) return;
   await busy(btn, async () => {
-    const r = await api("/api/batch", { items: items.map((x) => ({ type: x.type, path: x.path, kind: x.kind, id: x.id })) });
+    const r = await api("/api/batch", { items: items.map((x) => ({ type: x.type, path: x.path, kind: x.kind, id: x.id })), permanent: how.permanent });
     if (r.message) return toast(r.message);
     for (const x of r.results) if (x.ok) SEL.delete(x.key);
     const failed = r.results.filter((x) => !x.ok);
-    toast(t("{n} deleted · {size} freed", { n: r.results.length - failed.length, size: human(r.freed) }));
+    toast(t("{n} deleted · {size} freed", { n: r.results.length - failed.length, size: human(r.freed) }) + (r.trashed ? " · " + t("{size} in the trash", { size: human(r.trashed) }) : ""));
     if (failed.length) await dialog({ title: t("Some items could not be deleted"),
       html: `<pre>${esc(failed.map((x) => x.label + "\n   " + x.message).join("\n"))}</pre>`, buttons: [{ label: t("Close"), value: true, cls: "primary" }] });
   });
-  renderSelBar(); load();
+  renderSelBar(); load(); refreshTrash();
 }
 
 async function deletePath(path, size) {
-  const ok = await confirmBox(t("Delete permanently?"),
-    `<p class="mono">${esc(path)}</p><p>${esc(t("{size} will be freed. This cannot be undone.", { size: human(size) }))}</p>`, t("Delete"));
-  if (!ok) return;
-  const r = await api("/api/delete", { path });
-  toast(r.message);
+  const how = await askDelete(t("Delete {n} item(s)?", { n: 1 }), `<p class="mono">${esc(path)}</p>`, size);
+  if (!how) return;
+  const r = await api("/api/delete", { path, permanent: how.permanent });
+  await refreshTrash();
+  const it = r.trashed && TR ? TR.items.find((i) => i.path === path) : null;
+  toast(r.message, it ? () => restoreItem(it.id) : undefined);
   if (!r.ok) await outputBox(r);
   load();
 }
@@ -992,6 +1025,37 @@ async function viewDisks() {
   };
 }
 
+async function viewTrash() {
+  const d = TR = await api("/api/trash");
+  B.trash = d.days; renderTabs();
+  const now = Date.now() / 1000, opts = [...new Set([...d.choices, d.days])].sort((a, b) => a - b);
+  const left = (i) => i.purge === null ? "" : i.purge <= now + 86400 ? t("purged within a day") : t("purged in {n} days", { n: Math.ceil((i.purge - now) / 86400) });
+  view().innerHTML = `<div class="panel"><div class="toolbar"><span class="title">${esc(t("{n} item(s) in the trash, {size} still used on the disk.", { n: d.items.length, size: human(d.total) }))}</span><div class="spacer"></div>
+      <label class="selall-l">${esc(t("Keep for"))} <select class="btn" id="tdays" ${d.forced ? "disabled" : ""}>${opts.map((n) => `<option value="${n}" ${n === d.days ? "selected" : ""}>${esc(n ? t("{n} days", { n }) : t("disabled"))}</option>`).join("")}</select></label>
+      <button class="btn danger" id="tempty" ${d.items.length ? "" : "disabled"}>${esc(t("Empty the trash"))}</button></div>
+    <div class="rows-trash">${d.items.map((i) => `<div class="row"><div class="num">${esc(human(i.size))}</div>
+      <div style="min-width:0"><div class="name mono" title="${esc(i.path)}"><bdi dir="ltr">${esc(i.path)}</bdi></div><div class="sub">${esc([i.time ? new Date(i.time * 1000).toLocaleString(B.lang, { dateStyle: "medium", timeStyle: "short" }) : "", left(i)].filter(Boolean).join(" · "))}</div></div>
+      <button class="btn" data-restore="${esc(i.id)}">${esc(t("Restore"))}</button><button class="icon" data-purge="${esc(i.id)}" title="${esc(t("Delete permanently"))}" aria-label="${esc(t("Delete permanently"))}">${TRASH}</button></div>`).join("")
+      || `<div class="empty">${esc(d.days ? t("The trash is empty.") : t("The trash is disabled: deletions are permanent."))}</div>`}</div>
+    <div class="note">${esc(t("The space is freed inside Linux when an item is purged: by hand, or automatically after the chosen time, when wsldu runs. Docker objects and cleanups never go to the trash."))}</div></div>`;
+  $("#tdays").onchange = async (e) => {
+    const days = +e.target.value, old = d.items.filter((i) => days && i.time && i.time + days * 86400 <= now);
+    if (old.length && !await confirmBox(t("Keep for"), `<p>${esc(t("{n} item(s) are older than that: they will be purged the next time wsldu starts.", { n: old.length }))}</p>`)) return load();
+    const r = await api("/api/trash/days", { days });
+    if (!r.ok) toast(r.message);
+    load();
+  };
+  const purge = async (body, title, size) => {
+    if (!await confirmBox(title, `<p>${esc(t("{size} will be freed. This cannot be undone.", { size: human(size) }))}</p>`, t("Delete permanently"))) return;
+    const r = await api("/api/trash/purge", body);
+    toast(r.ok ? t("{size} freed inside Linux.", { size: human(r.freed) }) : r.message);
+    load();
+  };
+  $("#tempty").onclick = () => purge({ all: true }, t("Empty the trash"), d.total);
+  view().querySelectorAll("[data-restore]").forEach((b) => b.onclick = () => busy(b, () => restoreItem(b.dataset.restore)));
+  view().querySelectorAll("[data-purge]").forEach((b) => b.onclick = () => { const i = d.items.find((x) => x.id === b.dataset.purge); purge({ id: i.id }, i.path, i.size); });
+}
+
 async function viewAbout() {
   const r = (k, v) => `<div class="row"><div class="dim">${esc(k)}</div><div>${v}</div></div>`;
   const a = (href, text) => `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>`;
@@ -1039,17 +1103,17 @@ async function viewPlan() {
   $("#papply").onclick = async (e) => {
     const ns = boxes.filter((b) => b.checked).map((b) => +b.dataset.n);
     if (!ns.length) return toast(t("Nothing selected."));
-    if (!await confirmBox(t("Apply {n} item(s)?", { n: ns.length }), `<p>${esc(t("This cannot be undone."))}</p>`, t("Apply"))) return;
+    if (!await confirmBox(t("Apply {n} item(s)?", { n: ns.length }), `<p>${esc(B.trash ? t("Files and folders go to the trash; cleanups and Docker objects are deleted for good.") : t("This cannot be undone."))}</p>`, t("Apply"))) return;
     const log = [];
     await busy(e.currentTarget, async () => {
       for (const n of ns) { const r = await api("/api/plan/apply", { n }); log.push(`${r.ok ? "✓" : "✗"} ${d.items[n].label}${r.ok ? "" : "\n   " + (r.message || "")}`); }
     });
     await dialog({ title: t("Done"), html: `<pre>${esc(log.join("\n"))}</pre>`, buttons: [{ label: t("Close"), value: true, cls: "primary" }] });
-    load();
+    load(); refreshTrash();
   };
 }
 
-const VIEWS = { about: viewAbout, home: viewHome, plan: viewPlan, explorer: viewExplorer, regen: viewRegen, docker: viewDocker, clean: viewClean, disks: viewDisks, grew: viewGrew };
+const VIEWS = { trash: viewTrash, about: viewAbout, home: viewHome, plan: viewPlan, explorer: viewExplorer, regen: viewRegen, docker: viewDocker, clean: viewClean, disks: viewDisks, grew: viewGrew };
 async function load() {
   if (!VIEWS[tab]) tab = "home";
   if (tab !== "home") view().className = "";

@@ -164,6 +164,40 @@ def _capture(cmd, timeout):
     return p.returncode, out.strip()
 
 
+# ---------------------------------------------------------------- private files (history, trash, settings)
+
+
+def owner():
+    """(uid, gid) to give the files to when started through sudo."""
+    if IS_ROOT and os.environ.get("SUDO_UID"):
+        return int(os.environ["SUDO_UID"]), int(os.environ.get("SUDO_GID") or -1)
+    return None
+
+
+def make_private_dir(path):
+    if os.path.isdir(path):
+        return
+    make_private_dir(os.path.dirname(path))
+    os.mkdir(path, 0o700)
+    if owner():
+        os.chown(path, *owner(), follow_symlinks=False)
+
+
+def write_private(path, data):
+    """Atomic write, mode 0600, in a folder created if needed."""
+    make_private_dir(os.path.dirname(path))
+    fd, tmp = tempfile.mkstemp(prefix=".tmp-", dir=os.path.dirname(path))
+    try:
+        with os.fdopen(fd, "wb") as f:
+            if owner():
+                os.fchown(f.fileno(), *owner())
+            f.write(data)
+        os.replace(tmp, path)
+    except OSError:
+        os.unlink(tmp)
+        raise
+
+
 # ---------------------------------------------------------------- safety
 
 PROTECTED = {

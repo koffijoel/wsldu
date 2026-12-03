@@ -18,7 +18,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, core, history, i18n, update
+from . import __version__, core, history, i18n, trash, update
 from . import plan as plan_mod
 from .i18n import _
 
@@ -39,6 +39,7 @@ class State:
         self.plan = None
         self.plan_items = None
         self.scanner = core.Scanner(root).start(history.save)
+        trash.purge_expired_async()
         self.docker = core.Docker()
         if os.environ.get("WSLDU_DEMO_WINDOWS"):
             self.docker.available = False
@@ -106,6 +107,11 @@ class State:
         if not self.scanner.done:
             return dict(pending=True)
         return history.changes(self.scanner, when=int(when) if (when or "").isdigit() else None)
+
+    def trash_data(self):
+        its = trash.items()
+        return dict(items=its, total=sum(i["size"] for i in its), days=trash.days(), choices=trash.CHOICES,
+                    forced=bool(os.environ.get("WSLDU_TRASH_DAYS")))
 
     def docker_data(self):
         d = self.docker
@@ -190,12 +196,24 @@ class State:
             path = os.path.abspath(str(body.get("path") or ""))
             if not self.scanner.contains(path):
                 return dict(ok=False, message=_("Refused: {path} is outside the scanned folder.", path=path))
-            ok, msg = core.delete_path(path)
+            node = self.scanner.exact(path)
+            ok, msg, trashed = trash.remove(path, node.size if node else None, permanent=bool(body.get("permanent")))
             if ok:
                 self.scanner.forget(path)
+            return dict(ok=ok, message=msg, trashed=trashed)
+        if name == "trash/restore":
+            ok, msg = trash.restore(str(body.get("id")))
             return dict(ok=ok, message=msg)
+        if name == "trash/purge":                      # one id, or everything when "all" is true
+            if not body.get("id") and body.get("all") is not True:
+                return dict(ok=False, message=_("Invalid selection."))
+            ok, freed, msg = trash.purge(str(body["id"]) if body.get("id") else None)
+            return dict(ok=ok, freed=freed, message=msg)
+        if name == "trash/days":
+            trash.set_days(body.get("days"))
+            return dict(ok=True, days=trash.days())
         if name == "batch":
-            return self._batch(body.get("items") or [])
+            return self._batch(body.get("items") or [], permanent=bool(body.get("permanent")))
         if name == "docker/delete":
             try:
                 cmd = core.Docker.delete_cmd(body.get("kind"), body.get("id"))
@@ -253,13 +271,14 @@ class State:
 
     MAX_BATCH = 5000
 
-    def _batch(self, items):
+    def _batch(self, items, permanent=False):
         """Delete many paths / Docker objects. Each item is checked exactly like a single deletion."""
         if not isinstance(items, list) or len(items) > self.MAX_BATCH:
             return dict(ok=False, message=_("Invalid selection."))
-        results, freed, docker_touched = [], 0, False
+        results, freed, kept, docker_touched = [], 0, 0, False
         for raw in items:
             raw = raw if isinstance(raw, dict) else {}
+            trashed = False
             if raw.get("type") == "path":
                 path = os.path.abspath(str(raw.get("path") or ""))
                 key, label = "p:" + str(raw.get("path")), path
@@ -270,7 +289,7 @@ class State:
                 elif not os.path.lexists(path):          # already gone (e.g. its parent was in the batch)
                     ok, msg, size = True, _("Already gone: {path}", path=path), 0
                 else:
-                    ok, msg = core.delete_path(path)
+                    ok, msg, trashed = trash.remove(path, size or None, permanent=permanent)
                 if ok:
                     self.scanner.forget(path)
             elif raw.get("type") == "docker":
@@ -286,12 +305,15 @@ class State:
                 docker_touched = True
             else:
                 key, label, ok, msg, size = "?", "?", False, _("unknown item type"), 0
-            freed += size if ok else 0
+            if ok and trashed:
+                kept += size
+            elif ok:
+                freed += size
             results.append(dict(key=key, label=label, ok=ok, message=(msg or "")[-2000:]))
         if docker_touched:
             self.docker.refresh_async()
             self.cleanup = None
-        return dict(ok=all(r["ok"] for r in results), results=results, freed=freed)
+        return dict(ok=all(r["ok"] for r in results), results=results, freed=freed, trashed=kept)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -336,7 +358,7 @@ class Handler(BaseHTTPRequestHandler):
             page = pkgutil.get_data("wsldu", "static/index.html").decode("utf-8")   # works inside wsldu.pyz
             boot = dict(token=self.state.token, lang=i18n.LANG, i18n=i18n.table(), version=__version__,
                         langs=i18n.available(), repo="https://github.com/" + core.REPO,
-                        python=platform.python_version(), install=update.install_kind()[0],
+                        trash=trash.days(), python=platform.python_version(), install=update.install_kind()[0],
                         plan=bool(self.state.plan_path))
             page = page.replace("/*__BOOT__*/", "window.BOOT = " + json.dumps(boot, ensure_ascii=False) + ";")
             return self.send(200, page.encode(), "text/html; charset=utf-8")
@@ -350,6 +372,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/tree": lambda: st.tree(q.get("path")),
             "/api/bigfiles": st.bigfiles,
             "/api/regen": st.regen,
+            "/api/trash": st.trash_data,
             "/api/diskhistory": st.disk_history,
             "/api/growth": lambda: st.growth(q.get("when")),
             "/api/docker": st.docker_data,

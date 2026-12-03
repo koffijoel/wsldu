@@ -10,7 +10,6 @@ import hashlib
 import json
 import os
 import re
-import tempfile
 import time
 
 from . import core
@@ -62,36 +61,8 @@ def times(root, before=None):
 # ---------------------------------------------------------------- write
 
 
-def _owner():
-    """(uid, gid) to give the files to when started through sudo."""
-    if core.IS_ROOT and os.environ.get("SUDO_UID"):
-        return int(os.environ["SUDO_UID"]), int(os.environ.get("SUDO_GID") or -1)
-    return None
-
-
-def _make_folder(path, owner):
-    if os.path.isdir(path):
-        return
-    _make_folder(os.path.dirname(path), owner)
-    os.mkdir(path, 0o700)
-    if owner:
-        os.chown(path, *owner, follow_symlinks=False)
-
-
 def _write(name, data):
-    """Atomic, private (0600) write in the history folder."""
-    owner, where = _owner(), folder()
-    _make_folder(where, owner)
-    fd, tmp = tempfile.mkstemp(prefix=".tmp-", dir=where)                # mode 0600
-    try:
-        with os.fdopen(fd, "wb") as f:
-            if owner:
-                os.fchown(f.fileno(), *owner)
-            f.write(data)
-        os.replace(tmp, os.path.join(where, name))
-    except OSError:
-        os.unlink(tmp)
-        raise
+    core.write_private(os.path.join(folder(), name), data)
 
 
 def _big_dirs(root):

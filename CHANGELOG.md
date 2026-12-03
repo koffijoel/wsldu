@@ -3,6 +3,15 @@
 All notable changes to wsldu. Versions follow [semver](https://semver.org); every version bump
 merged into `main` is released automatically (see `.github/workflows/release.yml`).
 
+## [1.7.0] - 2026-12-03
+
+- New: a trash with undo. Deleting a file or a folder now offers "Move to the trash" or "Delete permanently". Items can be restored to
+  their original path, and are purged by hand or after 7 days (30, or disabled) when wsldu runs. The space is freed only at that moment.
+  Docker objects and cleanups never go to the trash ([#7](https://github.com/koffijoel/wsldu/issues/7)).
+- New: `wsldu --trash`, `--restore ID`, `--empty-trash`, and the `WSLDU_TRASH_DAYS` variable.
+- Fixed: the title of the About page was hidden on small windows.
+- Files and folders of an AI plan go to the trash too, unless it is disabled.
+
 ## [1.6.0] - 2026-12-03
 
 - New web UI: an overview page, a sidebar that folds to icons (`Ctrl+B`), a bottom bar on phones, and a search for pages and
