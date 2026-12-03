@@ -3,6 +3,12 @@
 All notable changes to wsldu. Versions follow [semver](https://semver.org); every version bump
 merged into `main` is released automatically (see `.github/workflows/release.yml`).
 
+## [1.16.0] - 2026-12-03
+
+- New: an AI assistant in the web UI, off by default. Connect Claude with your own API key, or a local model with Ollama, and ask what fills the
+  disk. It reads sizes and names, never the content of files. It proposes, you click: folders go to the trash with an undo, commands ask
+  for a confirmation, and compaction stays on its own page. What was sent is shown under each answer.
+
 ## [1.15.0] - 2026-12-03
 
 - New cleanups: Podman (stopped containers, images, volumes) when it is used without root, PyTorch and Keras models. The models of

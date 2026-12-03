@@ -970,6 +970,138 @@ class WebTest(unittest.TestCase):
         self.assertIn("items", self.call("/api/regen"))
 
 
+class AssistantTest(unittest.TestCase):
+    """The model is replaced by scripted answers: nothing is sent anywhere."""
+
+    def setUp(self):
+        from unittest import mock
+
+        from wsldu import assistant, trash, web
+        self.A, self.trash, self.mock = assistant, trash, mock
+        i18n.set_lang("en")
+        tmp = tempfile.TemporaryDirectory(dir=os.path.expanduser("~"))
+        self.addCleanup(tmp.cleanup)
+        self.home = os.path.realpath(tmp.name)
+        env = {f"XDG_{k}_HOME": os.path.join(self.home, ".x", k) for k in ("CONFIG", "DATA", "STATE", "CACHE")}
+        env["WSLDU_NO_HISTORY"] = "1"                            # the scan thread must not write while the folder is removed
+        for p in (mock.patch.dict(os.environ, env), mock.patch.object(core, "HOME", self.home), mock.patch.object(core.Docker, "refresh_async"),
+                  mock.patch.object(core, "windows_info", return_value=dict(disks=[], error="none")),
+                  mock.patch.object(core, "podman_items", return_value=[])):
+            p.start()
+            self.addCleanup(p.stop)
+        os.environ.pop("WSLDU_TRASH_DAYS", None)
+        self.nm = os.path.join(self.home, "work", "app", "node_modules")
+        self.keep = os.path.join(self.home, "work", "keep")
+        for d in (self.nm, self.keep):
+            os.makedirs(d)
+            with open(os.path.join(d, "f"), "wb") as f:
+                f.write(b"x" * 200000)
+        from wsldu import rules
+        rules.set_never([self.keep])
+        self.st = web.State(os.path.join(self.home, "work"))
+        self.ai = self.st.assistant
+        for _i in range(100):
+            if self.st.scanner.done:
+                break
+            time.sleep(.05)
+        self.calls, self.script = [], []
+
+    def http(self, base, path, body=None, headers=None, timeout=0):
+        self.calls.append((base, path, json.loads(json.dumps(body)), dict(headers or {})))
+        if path.startswith("/v1/models"):
+            return dict(data=[])
+        ans = self.script.pop(0)
+        if isinstance(ans, Exception):
+            raise ans
+        return dict(content=ans, usage=dict(input_tokens=1000, output_tokens=100), stop_reason="end_turn")
+
+    def ask(self, *script, text="hi"):
+        self.script = list(script)
+        with self.mock.patch.object(self.A, "_http", self.http):
+            if not self.A.config():
+                self.assertTrue(self.st.act("assistant/connect", dict(provider="claude", key="sk-ant-" + "k" * 30))["ok"])
+            self.assertTrue(self.st.act("assistant/send", dict(text=text))["ok"])
+            for _i in range(200):
+                if not self.ai.data()["working"]:
+                    return self.ai.data()["log"]
+                time.sleep(.02)
+        self.fail("no answer")
+
+    def propose(self, *paths):
+        return [dict(type="thinking", thinking="", signature="s"),
+                dict(type="tool_use", id="t1", name="propose_cleanup", input=dict(items=[dict(type="path", path=p, reason="r") for p in paths]))]
+
+    def test_proposal_click_and_undo(self):
+        log = self.ask(self.propose("~/work/app/node_modules", self.keep, "/etc", os.path.join(self.home, "work")), [dict(type="text", text="Here.")])
+        card = log[-1]["cards"][0]
+        self.assertEqual([i["ok"] for i in card["items"]], [True, False, False, False])     # excluded, protected, the whole scanned folder
+        self.assertTrue(os.path.exists(self.nm))                                            # proposing deletes nothing
+        sent = json.dumps(self.calls[-1][2]["messages"][2])
+        self.assertIn("~/work/keep", sent)
+        self.assertNotIn(self.home, sent)                                                    # the home folder is sent as ~
+        self.assertEqual(self.calls[-1][2]["messages"][1]["content"][0]["signature"], "s")    # blocks are given back unchanged
+        self.assertFalse(self.st.act("assistant/apply", dict(card=card["id"], items=[1, 2, 3]))["ok"])
+        self.assertFalse(self.st.act("assistant/apply", dict(card=card["id"], items=[0], permanent=True))["ok"])
+        self.assertTrue(os.path.exists(self.nm))
+        self.assertTrue(self.st.act("assistant/apply", dict(card=card["id"], items=[0]))["ok"])
+        self.assertFalse(os.path.exists(self.nm))
+        self.assertEqual(len(self.trash.items()), 1)
+        self.assertFalse(self.st.act("assistant/apply", dict(card=card["id"], items=[0]))["ok"])
+        self.assertTrue(self.st.act("assistant/undo", dict(card=card["id"]))["ok"])
+        self.assertTrue(os.path.exists(os.path.join(self.nm, "f")))
+
+    def test_never_list_is_checked_again_on_the_click(self):
+        from wsldu import rules
+        card = self.ask(self.propose(self.nm), [dict(type="text", text="x")])[-1]["cards"][0]
+        rules.set_never([self.nm])
+        self.assertFalse(self.st.act("assistant/apply", dict(card=card["id"], items=[0]))["ok"])
+        self.assertTrue(os.path.exists(self.nm))
+
+    def test_the_model_cannot_reach_an_action(self):
+        log = self.ask([dict(type="tool_use", id="a", name=n, input={}) for n in ("delete", "apply", "cleanup/run", "act", "_connect")],
+                       [dict(type="text", text="no")])
+        self.assertEqual(log[-1]["seen"], [])
+        self.assertTrue(all(r["is_error"] for r in self.calls[-1][2]["messages"][2]["content"]))
+
+    def test_key_is_private(self):
+        self.ask([dict(type="text", text="x")])
+        f = self.A.key_file()
+        self.assertEqual(os.stat(f).st_mode & 0o777, 0o600)
+        key = "k" * 30
+        with open(os.path.join(os.path.dirname(f), "config.json"), encoding="utf-8") as c:
+            self.assertNotIn(key, c.read())
+        self.assertNotIn(key, json.dumps([self.ai.data(), self.ai.options(), self.st.settings_data()]))
+        self.assertTrue(self.st.act("assistant/disconnect", {})["ok"])
+        self.assertFalse(os.path.exists(f))
+        self.assertEqual(self.ai.data()["log"], [])
+
+    def test_failure_then_retry(self):
+        log = self.ask(self.A.Failure("refused", "key"))
+        self.assertEqual((log[-1]["kind"], self.ai.messages), ("key", []))
+        log = self.ask([dict(type="text", text="ok")])
+        self.assertEqual([list(e)[0] for e in log], ["me", "text"])
+        self.assertEqual(len(self.ai.messages), 2)
+
+    def test_no_redirect_with_the_key(self):
+        self.assertIsNone(self.A._NoRedirect().redirect_request(None, None, 302, "", {}, "https://elsewhere.example"))
+
+    def test_ollama_cloud_models_are_left_out(self):
+        tags = dict(models=[dict(name="big-cloud", remote_host="https://ollama.com:443"), dict(name="small")])
+        with self.mock.patch.object(self.A, "_http", return_value=tags):
+            self.assertEqual(self.A.local_models(), ["small"])
+        with self.mock.patch.object(self.A, "_http", return_value=dict(models=tags["models"][:1])):
+            self.assertFalse(self.st.act("assistant/connect", dict(provider="ollama"))["ok"])
+
+    def test_kept_only_when_asked(self):
+        self.ask([dict(type="text", text="x")])
+        self.assertFalse(os.path.exists(self.ai._file()))
+        self.st.act("assistant/options", dict(keep=True))
+        self.assertEqual(os.stat(self.ai._file()).st_mode & 0o777, 0o600)
+        self.assertEqual(self.A.Assistant(self.st).log, self.ai.log)
+        self.st.act("assistant/options", dict(keep=False))
+        self.assertFalse(os.path.exists(self.ai._file()))
+
+
 if __name__ == "__main__":
     unittest.main()
 

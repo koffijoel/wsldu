@@ -254,6 +254,14 @@ Puis demande à l'agent : *« mon disque WSL est plein, qu'est-ce que je peux su
 les autres agents, indique-leur [`wsldu/skill/SKILL.md`](wsldu/skill/SKILL.md) ou
 [`AGENTS.md`](AGENTS.md).
 
+### Assistant dans l'interface web
+
+Réglages > Assistant IA connecte Claude avec ta propre clé API (l'usage t'est facturé par Anthropic), ou un modèle qui tourne sur ce PC avec
+Ollama. Il est désactivé par défaut. Avec Claude, tes messages et les noms et tailles des dossiers, des disques et des objets Docker sont envoyés à
+Anthropic, jamais le contenu des fichiers. La clé est gardée dans `~/.config/wsldu/ai-key`, lisible par toi seul. **Le modèle n'a aucun outil
+pour supprimer** : il affiche des cartes, wsldu vérifie chaque élément et c'est toi qui cliques. Les réponses peuvent être fausses, surtout avec
+les petits modèles locaux.
+
 ### Serveur MCP
 
 Les agents qui parlent le [Model Context Protocol](https://modelcontextprotocol.io) peuvent utiliser wsldu directement. Pour Claude Code :

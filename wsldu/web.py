@@ -18,7 +18,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, cache, core, history, i18n, rules, settings, trash, update
+from . import __version__, assistant, cache, core, history, i18n, rules, settings, trash, update
 from . import plan as plan_mod
 from .i18n import _
 
@@ -52,6 +52,7 @@ class State:
         self.win_lock = threading.Lock()
         self.token = os.environ.pop(RESUME, "") or secrets.token_urlsafe(18)
         self.busy = threading.Lock()          # one destructive action at a time
+        self.assistant = assistant.Assistant(self)
 
     @property
     def scanner(self):
@@ -217,6 +218,11 @@ class State:
                 return dict(ok=False, message="demo")
             ok, msg = core.estimate(self.windows(), str(body.get("name")))
             return dict(ok=ok, message=msg)
+        if name.startswith("assistant/") and name not in ("assistant/apply", "assistant/undo"):
+            try:
+                return self.assistant.act(name.split("/", 1)[1], body)
+            except assistant.Failure as ex:
+                return dict(ok=False, message=str(ex))
         if name == "windows/refresh":
             return dict(ok=True, windows=self.windows(refresh=True))
         if not self.busy.acquire(blocking=False):
@@ -241,6 +247,10 @@ class State:
             if ok:
                 self.scanner.forget(path)
             return dict(ok=ok, message=msg, trashed=trashed)
+        if name == "assistant/apply":                  # a click on a card: the model cannot come here
+            return self.assistant.apply(body)
+        if name == "assistant/undo":
+            return self.assistant.undo(body)
         if name == "trash/restore":
             ok, msg = trash.restore(str(body.get("id")))
             return dict(ok=ok, message=msg)
@@ -431,7 +441,8 @@ class Handler(BaseHTTPRequestHandler):
             boot = dict(token=self.state.token, lang=i18n.LANG, i18n=i18n.table(), version=__version__,
                         langs=i18n.details(), rtl=i18n.LANG.split("-")[0] in i18n.RTL, repo="https://github.com/" + core.REPO,
                         theme=settings.get("theme", "system", broken="system"),
-                        trash=trash.days(), python=platform.python_version(), install=update.install_kind()[0],
+                        trash=trash.days(), models={k: m[0] for k, m in assistant.MODELS.items()},
+                        python=platform.python_version(), install=update.install_kind()[0],
                         plan=bool(self.state.plan_path))
             if boot["theme"] in ("light", "dark"):                # in the page itself: no flash of the other theme
                 page = page.replace("<html ", f'<html data-theme="{boot["theme"]}" ', 1)
@@ -451,6 +462,8 @@ class Handler(BaseHTTPRequestHandler):
             "/api/update/offer": st.update_offer,
             "/api/settings": st.settings_data,
             "/api/rules": st.rules_data,
+            "/api/assistant": st.assistant.data,
+            "/api/assistant/options": st.assistant.options,
             "/api/rules/matches": st.rules_matches,
             "/api/diskhistory": st.disk_history,
             "/api/growth": lambda: st.growth(q.get("when")),
