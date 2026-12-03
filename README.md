@@ -253,7 +253,9 @@ only while the disk is the bottleneck. On a warm cache, Python threads only add 
 | **wsldu (adaptive)** | **10.8 to 16.6 s** | **116 s (×2.25)** |
 | `du -sx` (C, reference) | 3.9 s | n/a |
 
-All tabs except the explorer work while the scan runs.
+The last result is kept (`~/.cache/wsldu/scan`, private, 30 days at most) and shown at once at the next start, with its age, until
+the new scan replaces it. Before a deletion, the real size is measured again; a folder that grew a lot since is refused until the scan
+ends. The very first scan has nothing to show: the other tabs work meanwhile.
 
 ## FAQ
 
@@ -280,7 +282,7 @@ not needed.
 | `WSLDU_THREADS` | Maximum number of scan threads. |
 | `WSLDU_NO_UPDATE_CHECK=1` | Disable the daily update check. |
 | `WSLDU_TRASH_DAYS=30` | How long the trash keeps items (default 7; `0` disables the trash). |
-| `WSLDU_NO_HISTORY=1` | Do not record or read the scan history (same as `--no-history`). |
+| `WSLDU_NO_HISTORY=1` | Do not record or read the scan history and the cached scans (same as `--no-history`). |
 
 ## Contributing
 

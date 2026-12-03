@@ -36,7 +36,7 @@ def build_parser():
     mode.add_argument("--trash", action="store_true", help=_("list what is in the trash"))
     mode.add_argument("--restore", metavar="ID", help=_("put a trash item back where it was"))
     mode.add_argument("--empty-trash", action="store_true", help=_("delete for good everything in the trash (asks first)"))
-    mode.add_argument("--clear-history", action="store_true", help=_("delete the scan history"))
+    mode.add_argument("--clear-history", action="store_true", help=_("delete the scan history and the cached scans"))
     mode.add_argument("--compact", action="store_true",
                       help=_("fstrim + compact the WSL / Docker Desktop virtual disks on Windows"))
     mode.add_argument("--doctor", action="store_true", help=_("check the setup; user names are masked in the output"))
@@ -57,7 +57,7 @@ def build_parser():
     p.add_argument("--json", action="store_true", help=_("with --report, --diff or --doctor: JSON output"))
     p.add_argument("--since", metavar="WHEN",
                    help=_("with --diff: compare with the scan of that date (2026-12-01) or age (7d)"))
-    p.add_argument("--no-history", action="store_true", help=_("do not record or read the scan history"))
+    p.add_argument("--no-history", action="store_true", help=_("do not record or read the scan history and the cached scans"))
     p.add_argument("--scan", metavar="PATH", help=_("with --report: also scan PATH (folders, big files, regenerable)"))
     p.add_argument("--plan", metavar="PLAN", help=_("with --web: open a cleanup plan for review"))
     p.add_argument("--host", default="127.0.0.1", help=_("with --web: address to bind (default: 127.0.0.1)"))
@@ -232,7 +232,8 @@ def main(argv=None):
     if args.trash or args.restore or args.empty_trash:
         return cmd_trash(args)
     if args.clear_history:
-        from . import history
+        from . import cache, history
+        cache.clear()
         print(_("{n} snapshot(s) deleted.", n=history.clear()))
         return
     if args.install_skill:

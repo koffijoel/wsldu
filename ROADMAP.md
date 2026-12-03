@@ -18,7 +18,7 @@ More feedback before and after compaction, results across Windows setups, and ea
 Answer "what grew?", scan faster, undo mistakes.
 
 - [x] [#5](https://github.com/koffijoel/wsldu/issues/5) **Scan history: show what grew**: "+12 GB since Monday, 9 GB in one folder"
-- [ ] [#6](https://github.com/koffijoel/wsldu/issues/6) **Cache the last scan and refresh in the background**: instant start, even on a cold disk
+- [x] [#6](https://github.com/koffijoel/wsldu/issues/6) **Cache the last scan and refresh in the background**: instant start, even on a cold disk
 - [x] [#7](https://github.com/koffijoel/wsldu/issues/7) **Trash with undo**: move instead of delete, purge later
 - [ ] [#8](https://github.com/koffijoel/wsldu/issues/8) **Cleanup rules and exclusions**: "node_modules untouched for 60 days"
 

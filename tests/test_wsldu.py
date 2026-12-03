@@ -19,6 +19,7 @@ atexit.register(shutil.rmtree, STATE, ignore_errors=True)
 os.environ["XDG_STATE_HOME"] = STATE               # never touch the real scan history, trash and settings
 os.environ["XDG_DATA_HOME"] = os.path.join(STATE, "data")
 os.environ["XDG_CONFIG_HOME"] = os.path.join(STATE, "config")
+os.environ["XDG_CACHE_HOME"] = os.path.join(STATE, "cache")
 os.environ.pop("WSLDU_TRASH_DAYS", None)
 
 from wsldu import core, i18n  # noqa: E402
@@ -367,6 +368,88 @@ class HistoryTest(unittest.TestCase):
         self.assertIn("Unreadable", self.h.changes(self.tree({"a": 50}, 2000))["error"])
 
 
+class CacheTest(unittest.TestCase):
+    def setUp(self):
+        from wsldu import cache
+        i18n.set_lang("en")
+        self.c = cache
+        cache.clear()
+        self.tmp = tempfile.mkdtemp()
+        make_tree(self.tmp)
+        self.sc = core.Scanner(self.tmp)
+        self.sc.run()
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def wait(self, sc):
+        for _i in range(500):
+            if self.c.current(sc) is not sc:
+                return self.c.current(sc)
+            time.sleep(0.01)
+        self.fail("the new scan never replaced the cached one")
+
+    def test_round_trip(self):
+        self.assertTrue(self.c.save(self.sc))
+        old = self.c.load(self.tmp)
+        self.assertEqual((old.root.size, old.root.count, old.files), (self.sc.root.size, self.sc.root.count, self.sc.files))
+        self.assertEqual(old.top_files, self.sc.top_files)
+        self.assertEqual(old.exact(os.path.join(self.tmp, "proj/big.bin")).size, self.sc.exact(os.path.join(self.tmp, "proj/big.bin")).size)
+        self.assertEqual(old.cached, int(self.sc.started))
+        self.assertEqual([n.path() for n in old.regen], [os.path.join(self.tmp, "rust/target")])      # the others are tiny
+        for n in (old.root, old.root.children[0]):                  # nothing is lost: merged into the small files
+            self.assertEqual(n.count, n.nsmall + sum(c.count for c in n.children))
+        self.assertEqual(os.stat(self.c._file(self.tmp)).st_mode & 0o777, 0o600)
+
+    def test_bad_cache_is_ignored(self):
+        import gzip
+        from unittest import mock
+        self.c.save(self.sc)
+        path = self.c._file(self.tmp)
+        good = json.loads(gzip.open(path).read())
+        bad = [b"junk", gzip.compress(b"[1]"), gzip.compress(b"{}"), gzip.compress(json.dumps(good).encode())[:-20]]
+        for change in (dict(v=99), dict(time=1000), dict(root="/"), dict(rows=[]), dict(rows=[[3, "x", 1, 1, 1, 1, 0, 0, 0]]),
+                       dict(rows=good["rows"] + [good["rows"][0]]), dict(top=5)):
+            bad.append(gzip.compress(json.dumps(dict(good, **change)).encode()))
+        for data in bad:
+            with open(path, "wb") as f:
+                f.write(data)
+            self.assertIsNone(self.c.load(self.tmp), data[:40])
+        self.c.save(self.sc)
+        with mock.patch.dict(os.environ, WSLDU_NO_HISTORY="1"):
+            self.assertIsNone(self.c.load(self.tmp))
+
+    def test_new_scan_takes_over(self):
+        gone = os.path.join(self.tmp, "proj/big.bin")
+        self.c.save(self.sc)
+        shown = self.c.start(self.tmp)
+        self.assertTrue(shown.done and shown.cached)
+        shown.next.run = lambda: None
+        fresh = shown.next
+        while not fresh.done:
+            time.sleep(0.01)
+        os.remove(gone)                                             # deleted after the new scan saw it
+        shown.forget(gone)
+        new = self.wait(shown)
+        self.assertIsNone(new.cached)
+        self.assertIsNone(new.exact(gone))
+        again = self.c.start(self.tmp, previous=new)                # rescan: the result on screen stays
+        self.assertIs(again, new)
+        self.assertIsNotNone(again.cached)
+        self.assertIsNot(self.wait(again), new)
+
+    def test_check_before_deletion(self):
+        from unittest import mock
+        path = os.path.join(self.tmp, "proj/node_modules")
+        self.assertEqual(self.c.check(self.sc, path)[1], "")
+        self.sc.cached = 1
+        self.assertEqual(self.c.check(self.sc, path)[1], "")
+        with mock.patch.object(core, "du", return_value=5 << 30):
+            size, problem = self.c.check(self.sc, path)
+        self.assertEqual(size, 5 << 30)
+        self.assertIn("5.0 GB", problem)
+
+
 class TrashTest(unittest.TestCase):
     def setUp(self):
         from wsldu import trash
@@ -442,6 +525,7 @@ class TrashTest(unittest.TestCase):
         with mock.patch.dict(os.environ, WSLDU_TRASH_DAYS="0"):
             self.assertEqual(self.t.remove(self.target)[0::2], (True, False))
         self.assertEqual(self.t.items(), [])
+        self.assertEqual(self.t.remove(self.target)[0::2], (True, False))     # already gone: not in the trash
 
 
 class WebTest(unittest.TestCase):

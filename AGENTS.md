@@ -15,5 +15,5 @@ Never delete files, prune Docker, apply a plan or compact disks yourself.
   `python3 tools/i18n_check.py fr`. Other languages are community files in `wsldu/locales/`.
 - Tests: `python3 -m unittest discover -s tests`. Lint: `ruff check .`.
 - `wsldu/core.py` holds the logic (scan, Docker, cleanups, Windows side), `tui.py` the curses UI,
-  `web.py` + `static/index.html` the web UI, `plan.py` the AI plans, `history.py` the scan snapshots, `trash.py` the trash, `update.py` self-update.
+  `web.py` + `static/index.html` the web UI, `plan.py` the AI plans, `history.py` the scan snapshots, `cache.py` the last scan shown at start, `trash.py` the trash, `update.py` self-update.
 - Releases: bump `__version__` in `wsldu/__init__.py` + a `CHANGELOG.md` section; CI publishes.

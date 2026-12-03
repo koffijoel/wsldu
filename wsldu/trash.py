@@ -104,8 +104,9 @@ def remove(path, size=None, permanent=False, interactive=False):
     if permanent or not days():
         ok, msg = core.delete_path(path, interactive=interactive)
         return ok, msg, False
+    there = os.path.lexists(path)                  # "already gone" is fine, but nothing went to the trash
     ok, msg = put(path, size, interactive)
-    return ok, msg, ok
+    return ok, msg, ok and there
 
 
 def items():

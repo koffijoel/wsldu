@@ -57,6 +57,12 @@ def human(n):
         n /= 1024
 
 
+def age(then):
+    """'12 min', '3 h', '5 d' since a timestamp."""
+    s = max(0, time.time() - then)
+    return _("{n} min", n=int(s // 60)) if s < 3600 else _("{n} h", n=int(s // 3600)) if s < 86400 else _("{n} d", n=int(s // 86400))
+
+
 _DOCKER_UNITS = {"b": 1, "kb": 1e3, "mb": 1e6, "gb": 1e9, "tb": 1e12}
 
 
@@ -280,6 +286,9 @@ class Scanner:
         self.started = time.time()
         self.elapsed = 0
         self.lock = threading.Lock()
+        self.cached = None         # time of the scan when this is an earlier result, see cache.py
+        self.next = None           # the scan that will replace it
+        self.forgotten = []        # paths deleted since
 
     def start(self, on_done=None):
         def go():
@@ -450,6 +459,7 @@ class Scanner:
     def forget(self, path):
         """Update the tree after path was deleted."""
         with self.lock:
+            self.forgotten.append(path)
             node = self.exact(path)
             if node is not None and node.parent is not None:
                 p = node.parent
@@ -467,7 +477,8 @@ class Scanner:
         return dict(root=self.root_path, done=self.done, files=self.files, dirs=self.dirs,
                     bytes=self.root.size if self.done else self.bytes, errors=self.errors,
                     current="" if self.done else self.current,
-                    elapsed=round(self.elapsed if self.done else time.time() - self.started, 1))
+                    elapsed=round(self.elapsed if self.done else time.time() - self.started, 1),
+                    cached=self.cached, next=self.next.status() if self.next else None)
 
 # ---------------------------------------------------------------- docker
 
