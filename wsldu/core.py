@@ -247,8 +247,12 @@ class Scanner:
         self.elapsed = 0
         self.lock = threading.Lock()
 
-    def start(self):
-        threading.Thread(target=self.run, daemon=True).start()
+    def start(self, on_done=None):
+        def go():
+            self.run()
+            if on_done:
+                on_done(self)
+        threading.Thread(target=go, daemon=True).start()
         return self
 
     def run(self, workers=None):

@@ -10,18 +10,20 @@ import secrets
 import shutil
 import socket
 import subprocess
+import sys
 import threading
 import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, core, i18n, update
+from . import __version__, core, history, i18n, update
 from . import plan as plan_mod
 from .i18n import _
 
 MAX_CHILDREN = 1000
 MAX_OUTPUT = 20000
+RESUME = "WSLDU_WEB_TOKEN"     # token handed over to the new version after an update (not in argv: ps shows it)
 
 
 def node_json(n):
@@ -34,7 +36,7 @@ class State:
         self.plan_path = plan_path
         self.plan = None
         self.plan_items = None
-        self.scanner = core.Scanner(root).start()
+        self.scanner = core.Scanner(root).start(history.save)
         self.docker = core.Docker()
         if os.environ.get("WSLDU_DEMO_WINDOWS"):
             self.docker.available = False
@@ -43,7 +45,7 @@ class State:
         self.measuring = False
         self.win = None
         self.win_lock = threading.Lock()
-        self.token = secrets.token_urlsafe(18)
+        self.token = os.environ.pop(RESUME, "") or secrets.token_urlsafe(18)
         self.busy = threading.Lock()          # one destructive action at a time
 
     # ---- data
@@ -53,7 +55,7 @@ class State:
         return dict(version=__version__, lang=i18n.LANG, root=sc.root_path,
                     is_root=core.IS_ROOT and not os.environ.get("WSLDU_DEMO_WINDOWS"), user=core.USER,
                     distro=core.DISTRO, wsl=core.is_wsl(), used=shutil.disk_usage("/").used,
-                    update=update.notice(), plan=bool(self.plan_path),
+                    update=update.notice(), one_click=update.one_click(), plan=bool(self.plan_path),
                     scan=sc.status(), docker=dict(available=d.available, loading=d.loading, error=d.error,
                                                   summary=d.summary))
 
@@ -84,6 +86,11 @@ class State:
         if not sc.done:
             return dict(pending=True)
         return dict(items=[node_json(n) for n in sc.regen])
+
+    def growth(self, when=None):
+        if not self.scanner.done:
+            return dict(pending=True)
+        return history.changes(self.scanner, when=int(when) if (when or "").isdigit() else None)
 
     def docker_data(self):
         d = self.docker
@@ -126,7 +133,7 @@ class State:
     # ---- actions
     def act(self, name, body):
         if name == "rescan":
-            self.scanner = core.Scanner(body.get("path") or self.scanner.root_path).start()
+            self.scanner = core.Scanner(body.get("path") or self.scanner.root_path).start(history.save)
             return dict(ok=True)
         if name == "lang":
             i18n.set_lang(body.get("lang"))
@@ -143,10 +150,13 @@ class State:
             return dict(ok=True, windows=self.windows(refresh=True))
         if not self.busy.acquire(blocking=False):
             return dict(ok=False, message=_("Another action is still running."))
+        res = None
         try:
-            return self._act_locked(name, body)
+            res = self._act_locked(name, body)
+            return res
         finally:
-            self.busy.release()
+            if not (res and res.get("restart")):       # restarting: nothing may start anymore
+                self.busy.release()
 
     def _act_locked(self, name, body):
         if name == "delete":
@@ -190,6 +200,12 @@ class State:
                 self.docker.refresh_async()
                 self.cleanup = None
             return dict(ok=ok, message=msg[-MAX_OUTPUT:] if msg else "", cmd=it.get("cmd"))
+        if name == "update":
+            if not update.one_click():
+                return dict(ok=False, message=_("This installation cannot be updated from here: run `wsldu --update`."))
+            ok, msg = update.self_update()
+            # "Up to date" also means ok: restart only when the file was really replaced.
+            return dict(ok=ok, message=msg, restart=ok and update.replaced)
         if name == "fstrim":
             rc, out = core.fstrim()
             return dict(ok=rc == 0, cmd="fstrim -av", output=out[-MAX_OUTPUT:], rc=rc)
@@ -306,6 +322,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/tree": lambda: st.tree(q.get("path")),
             "/api/bigfiles": st.bigfiles,
             "/api/regen": st.regen,
+            "/api/growth": lambda: st.growth(q.get("when")),
             "/api/docker": st.docker_data,
             "/api/cleanup": st.cleanup_data,
             "/api/plan": st.plan_data,
@@ -343,7 +360,12 @@ class Handler(BaseHTTPRequestHandler):
             res = dict(ok=False, message=str(ex))
         if res is None:
             return self.send(404, {"error": "not found"})
-        self.send(200, res)
+        try:
+            self.send(200, res)
+        finally:
+            if res.get("restart"):                     # even if the page is gone: the old code cannot go on
+                self.server.restart = True
+                threading.Thread(target=self.server.shutdown, daemon=True).start()
 
 
 def _free_port(host, port):
@@ -370,14 +392,23 @@ def open_browser(url):
     return webbrowser.open(url)
 
 
+def restart_cmd(root, host, port, plan):
+    """Same server, new version. Built from scratch: the web UI may have been opened from the terminal UI."""
+    cmd = [sys.executable, update.install_kind()[1], root, "--web", "--no-browser", "--host", host, "--port", str(port),
+           "--lang", i18n.LANG]
+    return cmd + (["--plan", plan] if plan else [])
+
+
 def serve(root, host="127.0.0.1", port=8765, browser=True, plan=None):
-    port = _free_port(host, port)
+    if RESUME not in os.environ:               # after an update the page expects the very same port
+        port = _free_port(host, port)
     state = State(root, plan)
     names = {host, "127.0.0.1", "localhost", "[::1]"}
     Handler.state = state
     Handler.allowed_hosts = tuple(f"{h}:{port}" for h in names)
     httpd = ThreadingHTTPServer((host, port), Handler)
     httpd.daemon_threads = True
+    httpd.restart = False
     url = f"http://{'localhost' if host in ('127.0.0.1', '0.0.0.0') else host}:{port}/?t={state.token}"
     print(_("wsldu web UI: {url}", url=url))
     print(_("(Ctrl+C or the Quit button to stop. The link contains a private access token.)"), flush=True)
@@ -390,4 +421,8 @@ def serve(root, host="127.0.0.1", port=8765, browser=True, plan=None):
     finally:
         httpd.server_close()
         time.sleep(0.1)
+    if httpd.restart:
+        print(_("wsldu was updated: restarting the web UI."), flush=True)
+        cmd = restart_cmd(root=state.scanner.root_path, host=host, port=port, plan=plan)
+        os.execve(cmd[0], cmd, dict(os.environ, **{RESUME: state.token}))
     print(_("wsldu web UI stopped."))

@@ -4,11 +4,11 @@ import os
 import threading
 import time
 
-from . import core
+from . import core, history
 from .core import human, fmt_project, Node
 from .i18n import _
 
-TABS = ["1 Explorer", "2 Big files", "3 Regenerable", "4 Docker", "5 Cleanup", "6 VHDX"]
+TABS = ["1 Explorer", "2 Big files", "3 Regenerable", "4 Docker", "5 Cleanup", "6 VHDX", "7 What grew"]
 HELP = {
     0: "↑↓ move  →/Enter open  ←/Backspace up  space mark  d delete  r rescan  w web UI  ? help  q quit",
     1: "↑↓ move  Enter go to folder  space mark  d delete  ? help  q quit",
@@ -16,13 +16,16 @@ HELP = {
     3: "↑↓ move  d delete item  p prune menu  r refresh  ? help  q quit",
     4: "↑↓ move  Enter run cleanup  r measure again  ? help  q quit",
     5: "c compact  s compact silently  t fstrim  i/u install/remove silent task  r refresh  q quit",
+    6: "↑↓ move  Enter go to folder  [ older scan  ] newer scan  r rescan  ? help  q quit",
 }
 
 
 class App:
     def __init__(self, scr, root):
         self.scr = scr
-        self.scanner = core.Scanner(root).start()
+        self.scanner = core.Scanner(root).start(history.save)
+        self.base = None            # time of the snapshot to compare with (None: the last one)
+        self.grew = (None, None)    # (key, result) of the last comparison
         self.docker = core.Docker()
         self.docker.refresh_async()
         self.tab = 0
@@ -507,6 +510,51 @@ class App:
             y += 1
             self.put(y, 1, t, curses.A_BOLD if t and not t.startswith(" ") else 0)
 
+    # ---- tab 7: what grew
+    def growth(self):
+        sc = self.scanner
+        key = (id(sc), self.base, sc.root.size)
+        if self.grew[0] != key:
+            self.grew = (key, history.changes(sc, when=self.base))
+        return self.grew[1]
+
+    def draw_growth(self):
+        if not self.scanner.done:
+            self.put(3, 2, _("Available once the scan is finished…"))
+            return
+        res = self.growth()
+        _h, w = self.scr.getmaxyx()
+        if not res["enabled"] or res.get("error") or res["since"] is None:
+            self.put(3, 2, _("The scan history is disabled.") if not res["enabled"] else res.get("error")
+                     or _("First scan of this folder: run it again later to see what grew."))
+            return
+        self.header(2, " " + _("{size} since {date}", size=history.signed(res["total"]),
+                               date=history.fmt_time(res["since"])))
+        rows = res["items"]
+
+        def render(i, it, y, selected):
+            attr = curses.A_REVERSE if selected else 0
+            tag = {"new": "  " + _("(new)"), "gone": "  " + _("(gone)")}.get(it["kind"], "")
+            self.put(y, 0, " " * (w - 1), attr)
+            self.put(y, 0, f" {history.signed(it['delta']):>11}  ", attr | self.color(3 if it["delta"] > 0 else 2))
+            self.put(y, 14, it["path"] + tag, attr)
+        self.page = self.draw_list(3, rows, render)
+        if not rows:
+            self.put(3, 2, _("No folder changed by {size} or more.", size=human(history.MIN_DIR)))
+
+    def key_growth(self, k):
+        if not self.scanner.done:
+            return
+        res = self.growth()
+        rows, times = res["items"], res["times"]
+        self.list_nav(k, len(rows), self.page)
+        if k in (ord("["), ord("]")) and times:
+            i = times.index(self.base) if self.base in times else 0
+            self.base = times[max(0, min(len(times) - 1, i + (1 if k == ord("[") else -1)))]
+            self.sel[6] = 0
+        elif k in (10, 13) and rows:
+            self.go(self.scanner.find(rows[self.sel[6]]["path"]))
+
     def windows_action(self, label, fn):
         def go():
             print(label, flush=True)
@@ -540,7 +588,7 @@ class App:
         lines = [
             _("wsldu {v} — WSL disk space analyzer", v=core.__version__),
             "",
-            _("1-6 / Tab    switch tab"),
+            _("1-7 / Tab    switch tab"),
             _("↑↓ PgUp PgDn Home End (or j/k)   move"),
             _("Enter / →    open folder · run cleanup"),
             _("← / Backspace   parent folder"),
@@ -573,9 +621,9 @@ class App:
                                           (curses.COLOR_BLUE, -1), (curses.COLOR_BLUE, -1)], 1):
                 curses.init_pair(i, fg, bg)
         draws = [self.draw_explorer, self.draw_bigfiles, self.draw_regen,
-                 self.draw_docker, self.draw_cleanup, self.draw_vhdx]
+                 self.draw_docker, self.draw_cleanup, self.draw_vhdx, self.draw_growth]
         keys = [self.key_explorer, self.key_bigfiles, self.key_regen,
-                self.key_docker, self.key_cleanup, self.key_vhdx]
+                self.key_docker, self.key_cleanup, self.key_vhdx, self.key_growth]
         show_help = False
         while True:
             self.scr.erase()
@@ -601,15 +649,16 @@ class App:
             elif k == ord("w"):
                 from . import web
                 self.suspend(lambda: web.serve(self.scanner.root_path))
-            elif ord("1") <= k <= ord("6"):
+            elif ord("1") <= k <= ord("7"):
                 self.tab = k - ord("1")
             elif k == 9:
                 self.tab = (self.tab + 1) % len(TABS)
             elif k == curses.KEY_BTAB:
                 self.tab = (self.tab - 1) % len(TABS)
-            elif k == ord("r") and self.tab in (0, 1, 2):
+            elif k == ord("r") and self.tab in (0, 1, 2, 6):
                 if self.scanner.done:
-                    self.scanner = core.Scanner(self.scanner.root_path).start()
+                    self.scanner = core.Scanner(self.scanner.root_path).start(history.save)
+                    self.base = None
                     self.cur = None
                     self.marked = {}
             else:

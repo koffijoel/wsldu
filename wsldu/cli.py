@@ -18,6 +18,7 @@ def build_parser():
                  "  sudo wsldu ~           terminal UI on your home, seeing every file\n"
                  "  wsldu --web            same tool in your browser\n"
                  "  wsldu --report         text report (add --json for scripts)\n"
+                 "  wsldu --diff ~         what grew since the last scan (--since 7d or 2026-12-01)\n"
                  "  wsldu --compact        compact the virtual disks (asks for confirmation)\n"
                  "  wsldu --compact --yes  silent compaction\n"
                  "  wsldu --compact --dry-run  show what compaction would do, change nothing\n"
@@ -30,6 +31,8 @@ def build_parser():
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--web", action="store_true", help=_("start the local web UI"))
     mode.add_argument("--report", action="store_true", help=_("print a report and exit"))
+    mode.add_argument("--diff", action="store_true", help=_("scan, then show what grew since an earlier scan"))
+    mode.add_argument("--clear-history", action="store_true", help=_("delete the scan history"))
     mode.add_argument("--compact", action="store_true",
                       help=_("fstrim + compact the WSL / Docker Desktop virtual disks on Windows"))
     mode.add_argument("--doctor", action="store_true", help=_("check the setup; user names are masked in the output"))
@@ -47,7 +50,10 @@ def build_parser():
                    help=_("with --compact: only this distro name or .vhdx path (repeatable)"))
     p.add_argument("--dry-run", action="store_true",
                    help=_("with --compact: show what would happen and change nothing"))
-    p.add_argument("--json", action="store_true", help=_("with --report or --doctor: JSON output"))
+    p.add_argument("--json", action="store_true", help=_("with --report, --diff or --doctor: JSON output"))
+    p.add_argument("--since", metavar="WHEN",
+                   help=_("with --diff: compare with the scan of that date (2026-12-01) or age (7d)"))
+    p.add_argument("--no-history", action="store_true", help=_("do not record or read the scan history"))
     p.add_argument("--scan", metavar="PATH", help=_("with --report: also scan PATH (folders, big files, regenerable)"))
     p.add_argument("--plan", metavar="PLAN", help=_("with --web: open a cleanup plan for review"))
     p.add_argument("--host", default="127.0.0.1", help=_("with --web: address to bind (default: 127.0.0.1)"))
@@ -115,6 +121,34 @@ def cmd_compact(args):
     sys.exit(0 if ok else 1)
 
 
+def cmd_diff(args, root, since):
+    from . import history
+    if not history.enabled():
+        sys.exit("wsldu: " + _("The scan history is disabled."))
+    sc = core.Scanner(root)
+    if not args.json:
+        print(_("Scanning {path}…", path=root), file=sys.stderr, flush=True)
+    sc.run()
+    res = history.changes(sc, since=since)
+    history.save(sc)
+    if args.json:
+        print(json.dumps(dict(root=root, size=sc.root.size, unreadable=sc.errors, **res), indent=2, ensure_ascii=True))
+    elif res.get("error"):
+        sys.exit("wsldu: " + res["error"])
+    elif res["since"] is None:
+        print(_("First scan of this folder: run it again later to see what grew."))
+    else:
+        print(_("{size} since {date}", size=history.signed(res["total"]), date=history.fmt_time(res["since"])) + "\n")
+        for it in res["items"][:40]:
+            tag = {"new": "  " + _("(new)"), "gone": "  " + _("(gone)")}.get(it["kind"], "")
+            path = it["path"].encode("utf-8", "replace").decode()
+            print(f"  {history.signed(it['delta']):>11}  {path}{tag}")
+        if not res["items"]:
+            print("  " + _("No folder changed by {size} or more.", size=core.human(history.MIN_DIR)))
+    if res.get("error"):
+        sys.exit(1)
+
+
 def install_skill():
     import pkgutil
     text = pkgutil.get_data("wsldu", "skill/SKILL.md")
@@ -146,6 +180,17 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.dry_run and not args.compact:
         parser.error(_("--dry-run only works with --compact"))
+    since = None
+    if args.since:
+        from . import history
+        if not args.diff:
+            parser.error(_("--since only works with --diff"))
+        try:
+            since = history.parse_since(args.since)
+        except (ValueError, OverflowError):
+            parser.error(_("--since expects a date (2026-12-01) or a number of days (7d)"))
+    if args.no_history:
+        os.environ["WSLDU_NO_HISTORY"] = "1"
 
     if args.list_langs:
         for code, name in i18n.available().items():
@@ -158,6 +203,10 @@ def main(argv=None):
         ok, msg = update.self_update(check_only=args.check_update)
         print(msg)
         sys.exit(0 if ok else 1)
+    if args.clear_history:
+        from . import history
+        print(_("{n} snapshot(s) deleted.", n=history.clear()))
+        return
     if args.install_skill:
         return install_skill()
     if args.apply:
@@ -188,6 +237,8 @@ def main(argv=None):
     root = os.path.abspath(os.path.expanduser(args.path))
     if not os.path.isdir(root):
         sys.exit("wsldu: " + _("{path} is not a folder", path=root))
+    if args.diff:
+        return cmd_diff(args, root, since)
     if args.web:
         from . import web
         if args.plan:

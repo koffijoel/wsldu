@@ -21,6 +21,7 @@ from .i18n import _
 
 CACHE = os.path.join(core.HOME, ".cache", "wsldu", "update.json")
 DAY = 86400
+replaced = False             # True once self_update() has replaced the running file
 
 
 def api_url():
@@ -100,8 +101,15 @@ def install_kind():
     return "pip", None
 
 
+def one_click():
+    """True when the web UI can update wsldu by itself: single file, in a folder we can write to."""
+    kind, where = install_kind()
+    return kind == "pyz" and os.access(os.path.dirname(where), os.W_OK)
+
+
 def self_update(check_only=False):
     """Returns (ok, message)."""
+    global replaced
     try:
         rel = latest_release()
     except Exception as ex:  # noqa: BLE001
@@ -136,4 +144,5 @@ def self_update(check_only=False):
         return False, _("The downloaded file does not run: update aborted.")
     shutil.copymode(where, tmp)
     os.replace(tmp, where)
+    replaced = True
     return True, _("Updated {old} → {new}.", old=__version__, new=rel["version"])
