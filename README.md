@@ -63,7 +63,7 @@ are welcome, and [any language can be added](#translations) with a single JSON f
 
 ## Install
 
-wsldu is a single file of about 300 KB. It only needs `python3`, which Ubuntu and Debian on WSL already have.
+wsldu is a single file of about 340 KB. It only needs `python3`, which Ubuntu and Debian on WSL already have.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/koffijoel/wsldu/main/install.sh | sh
@@ -228,8 +228,9 @@ Then ask: *"my WSL disk is full, what can I delete?"*. For other agents, point t
 
 ### Assistant in the web UI
 
-Settings > AI assistant connects Claude with your own API key (billed to you by Anthropic), or a model that runs on this machine with Ollama.
-It is off by default. With Claude, your messages and the names and sizes of folders, disks and Docker objects are sent to Anthropic, never the
+Settings > AI assistant connects Claude or OpenAI with your own API key (billed to you by the provider), a server
+compatible with OpenAI (LM Studio, vLLM, Mistral, OpenRouter...), or a model that runs on this machine with Ollama.
+It is off by default. Except with Ollama, your messages and the names and sizes of folders, disks and Docker objects are sent to the provider, never the
 content of files. The key is stored in `~/.config/wsldu/ai-key`, readable by you only. **The model has no tool that deletes**: it shows cards, wsldu
 checks every item and you click. Answers can be wrong, above all with small local models.
 

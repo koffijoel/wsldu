@@ -69,7 +69,7 @@ fichier JSON.
 
 ## Installation
 
-wsldu tient dans un seul fichier d'environ 300 Ko. Il n'a besoin que de `python3`, déjà présent sur Ubuntu
+wsldu tient dans un seul fichier d'environ 340 Ko. Il n'a besoin que de `python3`, déjà présent sur Ubuntu
 et Debian dans WSL.
 
 ```sh
@@ -256,9 +256,9 @@ les autres agents, indique-leur [`wsldu/skill/SKILL.md`](wsldu/skill/SKILL.md) o
 
 ### Assistant dans l'interface web
 
-Réglages > Assistant IA connecte Claude avec ta propre clé API (l'usage t'est facturé par Anthropic), ou un modèle qui tourne sur ce PC avec
-Ollama. Il est désactivé par défaut. Avec Claude, tes messages et les noms et tailles des dossiers, des disques et des objets Docker sont envoyés à
-Anthropic, jamais le contenu des fichiers. La clé est gardée dans `~/.config/wsldu/ai-key`, lisible par toi seul. **Le modèle n'a aucun outil
+Réglages > Assistant IA connecte Claude ou OpenAI avec ta propre clé API (l'usage t'est facturé par le fournisseur), un serveur compatible avec
+OpenAI (LM Studio, vLLM, Mistral, OpenRouter...), ou un modèle qui tourne sur ce PC avec Ollama. Il est désactivé par défaut. Sauf avec Ollama, tes messages et les noms et tailles des dossiers, des disques et des objets Docker sont envoyés au
+fournisseur, jamais le contenu des fichiers. La clé est gardée dans `~/.config/wsldu/ai-key`, lisible par toi seul. **Le modèle n'a aucun outil
 pour supprimer** : il affiche des cartes, wsldu vérifie chaque élément et c'est toi qui cliques. Les réponses peuvent être fausses, surtout avec
 les petits modèles locaux.
 

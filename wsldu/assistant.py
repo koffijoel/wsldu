@@ -1,25 +1,32 @@
 """Assistant of the web UI: a chat with an AI model that reads the sizes and proposes, while the user clicks.
 
-Off until the user connects a provider: Claude with their own API key, or a model that runs on this machine with Ollama.
+Off until the user connects a provider: Claude or OpenAI with their own API key, a server compatible with OpenAI, or Ollama on this machine.
 The model has no tool that deletes, compacts or changes a setting. propose_cleanup only creates a card: wsldu checks every item, builds the
 buttons itself, and checks again on the click. File contents are never read, and the home folder is sent as ~.
 """
+import ipaddress
 import json
 import os
 import re
 import secrets
 import threading
 import urllib.error
+import urllib.parse
 import urllib.request
 
 from . import __version__, core, history, plan, rules, settings, trash
 from .i18n import _
 
-CLAUDE, OLLAMA = "https://api.anthropic.com", "http://localhost:11434"
+CLAUDE, OPENAI, OLLAMA = "https://api.anthropic.com", "https://api.openai.com", "http://localhost:11434"
 API_VERSION = "2026-10-21"
 # name, then dollars per million tokens: input, output, cache read. https://platform.claude.com/docs/en/pricing
 MODELS = {"claude-opus-5-5": ("Claude Opus 5.5", 4, 20, .2), "claude-sonnet-5-5": ("Claude Sonnet 5.5", 2, 10, .1),
           "claude-haiku-5-5": ("Claude Haiku 5.5", .1, .5, .01)}
+# https://developers.openai.com/api/docs/pricing
+OPENAI_MODELS = {"gpt-6.2-sol": ("GPT-6.2 Sol", 2, 10, .1), "gpt-6.2-astra": ("GPT-6.2 Astra", 8, 40, .4),
+                 "gpt-6.1-terra": ("GPT-6.1 Terra", 1, 5, .05), "gpt-6-luna": ("GPT-6 Luna", .1, .5, .01)}
+PRICED = {"claude": MODELS, "openai": OPENAI_MODELS}
+NAMES = {"claude": "Claude", "openai": "OpenAI", "ollama": "Ollama"}
 MAX_STEPS, MAX_TEXT, MAX_ITEMS = 12, 8000, 200
 CONTEXT = 16384                # Ollama: its usual default, 4096 tokens, silently cuts the tool results
 
@@ -45,12 +52,29 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def _near(host):
+    """This machine or the private network: plain http is accepted there, and no proxy is used."""
+    try:
+        ip = ipaddress.ip_address(host)
+        return ip.is_private or ip.is_loopback
+    except ValueError:
+        return host == "localhost"
+
+
+def check_url(url):
+    """Base address of a compatible server, such as http://localhost:1234/v1. ValueError when the key could leak."""
+    u = urllib.parse.urlsplit(url.strip().rstrip("/"))
+    if not u.hostname or u.username or u.query or u.fragment or not (u.scheme == "https" or u.scheme == "http" and _near(u.hostname)):
+        raise ValueError(_("The address must start with https://, or http:// for a server on this machine or your private network."))
+    return u.geturl()
+
+
 def _http(base, path, body=None, headers=None, timeout=300):
-    local = base == OLLAMA
+    u = urllib.parse.urlsplit(base)
+    local, host = _near(u.hostname), u.netloc
     opener = urllib.request.build_opener(_NoRedirect, *([urllib.request.ProxyHandler({})] if local else []))
     req = urllib.request.Request(base + path, data=None if body is None else json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json", "User-Agent": "wsldu/" + __version__, **(headers or {})})
-    host = base.split("://")[1]
     try:
         with opener.open(req, timeout=timeout) as r:
             return json.load(r)
@@ -84,11 +108,24 @@ def _key():
 
 def config():
     c = settings.get("assistant", {}, broken={})
-    return c if isinstance(c, dict) and c.get("provider") in ("claude", "ollama") else {}
+    return c if isinstance(c, dict) and c.get("provider") in ("claude", "openai", "custom", "ollama") else {}
 
 
 def _claude_headers(key):
     return {"x-api-key": key, "anthropic-version": API_VERSION}
+
+
+def who(c):
+    """Who receives what the model reads."""
+    return NAMES.get(c.get("provider")) or urllib.parse.urlsplit(c.get("url") or "").netloc
+
+
+def _bearer(key):
+    return {"Authorization": "Bearer " + key} if key else {}
+
+
+def custom_models(url, key):
+    return [str(m["id"]) for m in _http(url, "/models", headers=_bearer(key), timeout=20).get("data") or []]
 
 
 def local_models():
@@ -164,25 +201,32 @@ class Assistant:
     def data(self):
         c = config()
         with self.lock:
-            return dict(provider=c.get("provider", ""), model=c.get("model", ""), keep=bool(c.get("keep")), working=self.working,
-                        cost=self.cost if c.get("provider") == "claude" else None, log=json.loads(json.dumps(self.log)))
+            return dict(provider=c.get("provider", ""), who=who(c), model=c.get("model", ""), keep=bool(c.get("keep")), working=self.working,
+                        cost=self.cost if c.get("provider") in PRICED else None, log=json.loads(json.dumps(self.log)))
 
     def options(self):
-        """For the Settings page. Asks Ollama only when it is the provider."""
+        """For the Settings page. Asks only the server that is connected."""
         c, error, models = config(), "", []
-        if c.get("provider") == "claude":
-            models = [dict(id=k, name=m[0], input=m[1], output=m[2]) for k, m in MODELS.items()]
+        if c.get("provider") in PRICED:
+            models = [dict(id=k, name=m[0], input=m[1], output=m[2]) for k, m in PRICED[c["provider"]].items()]
         elif c:
             try:
-                models = [dict(id=m, name=m) for m in local_models()]
+                models = [dict(id=m, name=m) for m in self._models(c)]
             except Failure as ex:
                 error = str(ex)
-        return dict(provider=c.get("provider", ""), model=c.get("model", ""), keep=bool(c.get("keep")), models=models, error=error)
+        return dict(provider=c.get("provider", ""), who=who(c), url=c.get("url", ""),
+                    model=c.get("model", ""), keep=bool(c.get("keep")), models=models, error=error)
+
+    @staticmethod
+    def _models(c):
+        if c["provider"] in PRICED:
+            return list(PRICED[c["provider"]])
+        return local_models() if c["provider"] == "ollama" else custom_models(c["url"], _key())
 
     # ---- actions of the user
     def act(self, name, body):
         if name == "connect":
-            return self._connect(body.get("provider"), str(body.get("key") or "").strip())
+            return self._connect(body.get("provider"), str(body.get("key") or "").strip(), str(body.get("url") or ""))
         if name == "disconnect":
             self._cancel()
             with self.lock:
@@ -197,7 +241,7 @@ class Assistant:
             if not c:
                 return dict(ok=False, message=_("The assistant is not connected."))
             if "model" in body:
-                if body["model"] not in (MODELS if c["provider"] == "claude" else local_models()):
+                if body["model"] not in self._models(c):
                     return dict(ok=False, message=_("Invalid selection."))
                 c["model"] = body["model"]
             if "keep" in body:
@@ -226,12 +270,22 @@ class Assistant:
             return dict(ok=bool(card))
         return None
 
-    def _connect(self, provider, key):
-        if provider == "claude":
-            if not re.fullmatch(r"[\x21-\x7e]{20,400}", key):
-                return dict(ok=False, message=_("This does not look like an API key."))
-            _http(CLAUDE, "/v1/models?limit=1", headers=_claude_headers(key), timeout=20)      # checks the key, costs nothing
-            model = next(iter(MODELS))
+    def _connect(self, provider, key, url):
+        extra = {}
+        if (key or provider in PRICED) and not re.fullmatch(r"[\x21-\x7e]{%d,400}" % (20 if provider in PRICED else 1), key):
+            return dict(ok=False, message=_("This does not look like an API key."))
+        if provider in PRICED:                                  # listing the models checks the key and costs nothing
+            if provider == "claude":
+                _http(CLAUDE, "/v1/models?limit=1", headers=_claude_headers(key), timeout=20)
+            else:
+                _http(OPENAI, "/v1/models", headers=_bearer(key), timeout=20)
+            model = next(iter(PRICED[provider]))
+        elif provider == "custom":
+            extra = dict(url=check_url(url))
+            models = custom_models(extra["url"], key)
+            if not models:
+                return dict(ok=False, message=_("No model found at this address."))
+            model = models[0]
         elif provider == "ollama":
             models = local_models()
             if not models:
@@ -241,12 +295,12 @@ class Assistant:
             return dict(ok=False, message=_("Invalid selection."))
         self._cancel()
         with self.lock:
-            settings.save(assistant=dict(provider=provider, model=model, keep=bool(config().get("keep"))))     # raises on a damaged file
-            if provider == "claude":
+            settings.save(assistant=dict(provider=provider, model=model, keep=bool(config().get("keep")), **extra))
+            if key and provider != "ollama":
                 core.write_private(key_file(), key.encode())
             elif os.path.exists(key_file()):
                 os.unlink(key_file())
-            self.reset()                                        # the two providers do not share a message format
+            self.reset()                                        # the providers do not share a message format
             self._save()
         return dict(ok=True)
 
@@ -280,7 +334,7 @@ class Assistant:
             msgs = self.messages + [dict(role="user", content=text)]
         out = dict(text=[], seen=[], cards=[])
         try:
-            step = self._claude if c["provider"] == "claude" else self._ollama
+            step = dict(claude=self._claude, openai=self._openai, custom=self._custom, ollama=self._ollama)[c["provider"]]
             for _i in range(MAX_STEPS):
                 if not step(run, c, msgs, out):
                     break
@@ -332,6 +386,62 @@ class Assistant:
                 res_text, bad = self._call(run, b["name"], b.get("input"), out, 50)
                 results.append(dict(type="tool_result", tool_use_id=b["id"], content=res_text, **({"is_error": True} if bad else {})))
             msgs.append(dict(role="user", content=results))
+        return bool(calls)
+
+    @staticmethod
+    def _args(text):
+        """Arguments written by the model as JSON text. Anything else is refused by _call."""
+        try:
+            return json.loads(text or "{}")
+        except (ValueError, TypeError):
+            return "invalid JSON"
+
+    def _openai(self, run, c, msgs, out):
+        """Responses API: the recent models need it to call tools. Nothing is stored there (store: false)."""
+        res = _http(OPENAI, "/v1/responses", dict(model=c["model"], instructions=SYSTEM, input=msgs, store=False, max_output_tokens=16000,
+                    include=["reasoning.encrypted_content"],
+                    tools=[dict(type="function", name=t["name"], description=t["description"], parameters=t["schema"], strict=False)
+                           for t in TOOLS]), _bearer(_key()))
+        u, price = res.get("usage") or {}, OPENAI_MODELS[c["model"]]
+        cached = (u.get("input_tokens_details") or {}).get("cached_tokens") or 0
+        with self.lock:
+            if self.run == run:
+                self.cost += (((u.get("input_tokens") or 0) - cached) * price[1] + cached * price[3] + (u.get("output_tokens") or 0) * price[2]) / 1e6
+        if res.get("status") == "incomplete":
+            long = (res.get("incomplete_details") or {}).get("reason") == "max_output_tokens"
+            raise Failure(_("The answer was too long. Ask something more precise.") if long else _("The model declined to answer."))
+        if res.get("error"):
+            raise Failure(str(res["error"])[:500])
+        msgs.extend(res["output"])                              # unchanged and in order, the reasoning items too
+        parts = [p for o in res["output"] if o.get("type") == "message" for p in o.get("content") or []]
+        out["text"] += [p["text"].strip() for p in parts if p.get("type") == "output_text" and p["text"].strip()]
+        calls = [o for o in res["output"] if o.get("type") == "function_call"]
+        if not calls and not out["text"] and any(p.get("type") == "refusal" for p in parts):
+            raise Failure(_("The model declined to answer."))
+        for o in calls:
+            msgs.append(dict(type="function_call_output", call_id=o["call_id"],
+                             output=self._call(run, o["name"], self._args(o.get("arguments")), out, 50)[0]))
+        return bool(calls)
+
+    def _custom(self, run, c, msgs, out):
+        """Chat Completions: what LM Studio, vLLM, Mistral, OpenRouter... understand."""
+        tools = [dict(type="function", function=dict(name=t["name"], description=t["description"], parameters=t["schema"])) for t in TOOLS]
+        res = _http(check_url(c["url"]), "/chat/completions", dict(model=c["model"], stream=False, tools=tools,
+                    messages=[dict(role="system", content=SYSTEM)] + msgs), _bearer(_key()), timeout=900)
+        choice = res["choices"][0]
+        msg = choice["message"]
+        if choice.get("finish_reason") == "length":
+            raise Failure(_("The answer was too long. Ask something more precise."))
+        if msg.get("refusal") or choice.get("finish_reason") == "content_filter":
+            raise Failure(_("The model declined to answer."))
+        calls = msg.get("tool_calls") or []
+        msgs.append(dict(role="assistant", content=msg.get("content") or "", **({"tool_calls": calls} if calls else {}),
+                         **{k: msg[k] for k in ("reasoning_content",) if msg.get(k)}))
+        if (msg.get("content") or "").strip():
+            out["text"].append(msg["content"].strip())
+        for b in calls:
+            f = b["function"]
+            msgs.append(dict(role="tool", tool_call_id=b["id"], content=self._call(run, f["name"], self._args(f.get("arguments")), out, 25)[0]))
         return bool(calls)
 
     def _ollama(self, run, c, msgs, out):

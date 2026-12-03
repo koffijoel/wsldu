@@ -1092,6 +1092,58 @@ class AssistantTest(unittest.TestCase):
         with self.mock.patch.object(self.A, "_http", return_value=dict(models=tags["models"][:1])):
             self.assertFalse(self.st.act("assistant/connect", dict(provider="ollama"))["ok"])
 
+    def talk(self, connect, answers):
+        """Connect another provider and play its answers. Returns the last entry of the chat."""
+        def http(base, path, body=None, headers=None, timeout=0):
+            self.calls.append((base, path, json.loads(json.dumps(body)), dict(headers or {})))
+            return dict(data=[dict(id="m1")]) if path.endswith("/models") else answers.pop(0)
+        with self.mock.patch.object(self.A, "_http", http):
+            self.assertTrue(self.st.act("assistant/connect", connect)["ok"])
+            self.assertTrue(self.st.act("assistant/send", dict(text="hi"))["ok"])
+            for _i in range(200):
+                if not self.ai.data()["working"]:
+                    return self.ai.data()["log"][-1]
+                time.sleep(.02)
+        self.fail("no answer")
+
+    def test_openai(self):
+        args = json.dumps(dict(items=[dict(type="path", path="~/work/app/node_modules", reason="r")]))
+        out = [dict(type="reasoning", id="r", encrypted_content="e"),
+               dict(type="function_call", id="f", call_id="c", name="propose_cleanup", arguments=args),
+               dict(type="function_call", id="g", call_id="d", name="read_folder", arguments="{broken")]
+        usage = dict(input_tokens=1000, input_tokens_details=dict(cached_tokens=500), output_tokens=100)
+        last = self.talk(dict(provider="openai", key="sk-" + "k" * 30), [
+            dict(status="completed", output=out, usage=usage),
+            dict(status="completed", output=[dict(type="message", content=[dict(type="output_text", text="Here.")])], usage=usage)])
+        self.assertEqual((last["text"], last["cards"][0]["items"][0]["ok"]), (["Here."], True))
+        _base, path, body, headers = self.calls[-1]
+        self.assertEqual((path, body["store"], headers["Authorization"][:10]), ("/v1/responses", False, "Bearer sk-"))
+        self.assertEqual(body["include"], ["reasoning.encrypted_content"])
+        self.assertEqual(body["input"][1:4], out)
+        self.assertEqual([i["call_id"] for i in body["input"][4:]], ["c", "d"])
+        self.assertIn("error", body["input"][5]["output"])
+        self.assertAlmostEqual(self.ai.data()["cost"], 2 * (500 * 2 + 500 * .1 + 100 * 10) / 1e6)
+
+    def test_compatible_server(self):
+        call = dict(id="x", type="function", function=dict(name="what_grew", arguments="{}"))
+        last = self.talk(dict(provider="custom", url="http://localhost:1234/v1/"), [
+            dict(choices=[dict(finish_reason="tool_calls", message=dict(role="assistant", content=None, tool_calls=[call]))]),
+            dict(choices=[dict(finish_reason="stop", message=dict(role="assistant", content="Nothing."))])])
+        self.assertEqual(last["text"], ["Nothing."])
+        base, path, body, headers = self.calls[-1]
+        self.assertEqual((base + path, headers, body["model"]), ("http://localhost:1234/v1/chat/completions", {}, "m1"))
+        self.assertEqual((body["messages"][3]["role"], body["messages"][3]["tool_call_id"]), ("tool", "x"))
+        self.assertEqual((self.ai.data()["who"], self.ai.data()["cost"]), ("localhost:1234", None))
+        self.assertFalse(os.path.exists(self.A.key_file()))
+
+    def test_address_where_a_key_could_leak(self):
+        for bad in ("http://example.com/v1", "ftp://x/v1", "https://u:p@example.com", "file:///etc/passwd", "http://8.8.8.8/v1",
+                    "https://x.com/v1?k=1", ""):
+            with self.assertRaises(ValueError, msg=bad):
+                self.A.check_url(bad)
+        for good in ("https://openrouter.ai/api/v1", "http://127.0.0.1:1234/v1", "http://192.168.1.4:8000/v1", "http://[::1]:1/v1"):
+            self.assertEqual(self.A.check_url(good + "/"), good)
+
     def test_kept_only_when_asked(self):
         self.ask([dict(type="text", text="x")])
         self.assertFalse(os.path.exists(self.ai._file()))

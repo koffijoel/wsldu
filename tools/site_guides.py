@@ -227,7 +227,7 @@ FAQ = dict(
          "virtual disk file: back up important data first."),
         ("How much space will I get back?", "About the difference between the size of ext4.vhdx and what Linux really uses. wsldu shows this estimate, and wsldu --compact "
          "--dry-run changes nothing."),
-        ("Is wsldu free?", "Yes. It is open source under the MIT license, without telemetry. It asks GitHub for its latest version when it starts, and you can turn that off. The AI assistant of the web UI is off by default; if you connect Claude, your messages and the names and sizes it reads are sent to Anthropic, never the content of files.")],
+        ("Is wsldu free?", "Yes. It is open source under the MIT license, without telemetry. It asks GitHub for its latest version when it starts, and you can turn that off. The AI assistant of the web UI is off by default; your messages and the names and sizes it reads are sent to the AI provider you connect, except with Ollama, and never the content of files.")],
     fr=[("Pourquoi Windows ne récupère pas l'espace quand je supprime des fichiers dans WSL ?",
          "WSL 2 range Linux dans un fichier de disque virtuel, ext4.vhdx. Par défaut, il grossit avec tes données et garde sa taille quand tu supprimes. Il faut le "
          "compacter pendant que WSL est arrêté."),
@@ -236,5 +236,5 @@ FAQ = dict(
          "outils de Microsoft, mais il modifie le fichier du disque virtuel : sauvegarde d'abord tes données importantes."),
         ("Combien d'espace vais-je récupérer ?", "Environ la différence entre la taille d'ext4.vhdx et ce que Linux utilise vraiment. wsldu affiche cette estimation, et "
          "wsldu --compact --dry-run ne modifie rien."),
-        ("wsldu est-il gratuit ?", "Oui. Il est libre, sous licence MIT, sans télémétrie. Il demande à GitHub sa dernière version au démarrage, et tu peux le désactiver. L'assistant IA de l'interface web est désactivé par défaut ; si tu connectes Claude, tes messages et les noms et tailles qu'il lit sont envoyés à Anthropic, jamais le contenu des fichiers.")],
+        ("wsldu est-il gratuit ?", "Oui. Il est libre, sous licence MIT, sans télémétrie. Il demande à GitHub sa dernière version au démarrage, et tu peux le désactiver. L'assistant IA de l'interface web est désactivé par défaut ; tes messages et les noms et tailles qu'il lit sont envoyés au fournisseur d'IA que tu connectes, sauf avec Ollama, et jamais le contenu des fichiers.")],
 )
