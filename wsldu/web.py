@@ -18,7 +18,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, cache, core, history, i18n, trash, update
+from . import __version__, cache, core, history, i18n, rules, settings, trash, update
 from . import plan as plan_mod
 from .i18n import _
 
@@ -109,7 +109,20 @@ class State:
         sc = self.scanner
         if not sc.done:
             return dict(pending=True)
-        return dict(items=[node_json(n) for n in sc.regen])
+        shield = rules.Never()
+        return dict(items=[node_json(n) for n in sc.regen if not shield.problem(n.path())], error=shield.error)
+
+    def rules_data(self):
+        try:
+            return dict(rules=rules.rules(), never=rules.never(), file=settings.path(), error="")
+        except ValueError as ex:
+            return dict(rules=[], never=[], file=settings.path(), error=str(ex))
+
+    def rules_matches(self):
+        if not self.scanner.done:
+            return dict(pending=True)
+        found = rules.find(self.scanner)
+        return dict(found=[dict(rule=r, n=len(its), size=sum(i["size"] for i in its), items=its[:20]) for r, its in found])
 
     def growth(self, when=None):
         if not self.scanner.done:
@@ -220,6 +233,21 @@ class State:
                 return dict(ok=False, message=_("Invalid selection."))
             ok, freed, msg = trash.purge(str(body["id"]) if body.get("id") else None)
             return dict(ok=ok, freed=freed, message=msg)
+        if name == "rules/save":
+            rules.set_rules(body.get("rules"))
+            return dict(ok=True)
+        if name == "rules/never":
+            rules.set_never(body.get("never"))
+            self.cleanup = None
+            return dict(ok=True)
+        if name == "rules/plan":                       # only writes the plan: it is reviewed like one of an AI agent
+            if not self.scanner.done:
+                return dict(ok=False, message=_("Wait for the end of the scan."))
+            path = rules.write_plan(rules.find(self.scanner))
+            if not path:
+                return dict(ok=False, message=_("No rule matches anything."))
+            self.plan_path, self.plan_items = path, None
+            return dict(ok=True, path=path)
         if name == "trash/days":
             trash.set_days(body.get("days"))
             return dict(ok=True, days=trash.days())
@@ -386,6 +414,8 @@ class Handler(BaseHTTPRequestHandler):
             "/api/bigfiles": st.bigfiles,
             "/api/regen": st.regen,
             "/api/trash": st.trash_data,
+            "/api/rules": st.rules_data,
+            "/api/rules/matches": st.rules_matches,
             "/api/diskhistory": st.disk_history,
             "/api/growth": lambda: st.growth(q.get("when")),
             "/api/docker": st.docker_data,
@@ -488,6 +518,6 @@ def serve(root, host="127.0.0.1", port=8765, browser=True, plan=None):
         time.sleep(0.1)
     if httpd.restart:
         print(_("wsldu was updated: restarting the web UI."), flush=True)
-        cmd = restart_cmd(root=state.scanner.root_path, host=host, port=port, plan=plan)
+        cmd = restart_cmd(root=state.scanner.root_path, host=host, port=port, plan=state.plan_path)
         os.execve(cmd[0], cmd, dict(os.environ, **{RESUME: state.token}))
     print(_("wsldu web UI stopped."))

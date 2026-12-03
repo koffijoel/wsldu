@@ -20,7 +20,7 @@ import json
 import os
 import sys
 
-from . import core, trash
+from . import core, rules, trash
 from .core import human
 from .i18n import _
 
@@ -39,10 +39,11 @@ def load(path):
 def resolve(plan, docker=None, cleanup=None):
     """Validate every item against the current machine. Adds: n, label, size, cmd, ok, problem."""
     docker = docker or core.Docker()
-    if docker.available and not docker.loaded:
+    if docker.available and not docker.loaded and any(not isinstance(r, dict) or r.get("type") != "path" for r in plan["items"]):
         docker.load()
     cleanup = cleanup if cleanup is not None else core.cleanup_items(docker)
     by_id = {c["id"]: c for c in cleanup}
+    shield = rules.Never()
     out = []
     for n, raw in enumerate(plan["items"]):
         it = dict(n=n, type=raw.get("type"), reason=str(raw.get("reason") or ""), ok=True, problem="",
@@ -55,6 +56,8 @@ def resolve(plan, docker=None, cleanup=None):
                 it.update(ok=False, problem=_("protected system path"))
             elif not os.path.lexists(p):
                 it.update(ok=False, problem=_("does not exist anymore"))
+            elif shield.problem(p):
+                it.update(ok=False, problem=shield.problem(p))
             else:
                 it["size"] = core.du([p])
         elif kind == "cleanup":
@@ -88,6 +91,13 @@ def execute(item, cleanup, interactive=False):
     """Run one resolved, validated item. Returns (ok, message)."""
     if not item["ok"]:
         return False, item["problem"]
+    paths = [item["path"]] if item["type"] == "path" else []
+    if item["type"] == "cleanup":
+        paths = next(c["paths"] for c in cleanup if c["id"] == item["id"])
+    shield = rules.Never()                                    # the list may have changed since the plan was opened
+    for p in paths:
+        if shield.problem(p):
+            return False, shield.problem(p)
     if item["type"] == "path":
         ok, msg, item["trashed"] = trash.remove(item["path"], item["size"], interactive=interactive)
         return ok, msg

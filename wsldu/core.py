@@ -766,7 +766,9 @@ def cleanup_items(docker):
         it.setdefault("paths", [])
         it.setdefault("measure", False)
         it["info_only"] = bool(it["cmd"]) and it["cmd"].startswith("ollama list")
-    return items
+    from . import rules                                       # the never-suggest list hides what would delete something in it
+    shield = rules.Never()
+    return [it for it in items if not it["cmd"] or it["info_only"] or not any(shield.problem(p) for p in it["paths"])]
 
 
 def measure_cleanup(items, done_cb=None):
@@ -1222,13 +1224,16 @@ def scan_summary(path, top=50):
                 if depth > 1:
                     out += dirs(c, depth - 1)
         return out
+    from . import rules
+    shield = rules.Never()
     biggest = sorted(dirs(sc.root, 3), key=lambda d: -d["size"])[:top]
     return dict(root=sc.root_path, size=sc.root.size, files=sc.files, unreadable=sc.errors,
                 seconds=round(sc.elapsed, 1), folders=biggest,
                 big_files=[dict(path=p, size=s) for s, p in sc.top_files[:top]],
                 regenerable=[dict(path=n.path(), size=n.size, name=n.name,
                                   days_since_modified=int((now - n.mtime) / 86400) if n.mtime else None)
-                             for n in sc.regen[:top * 2]])
+                             for n in [n for n in sc.regen if not shield.problem(n.path())][:top * 2]],
+                never_suggest=sorted(shield.paths), never_suggest_error=shield.error)
 
 
 def report_data(scan=None):

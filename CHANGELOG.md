@@ -3,6 +3,16 @@
 All notable changes to wsldu. Versions follow [semver](https://semver.org); every version bump
 merged into `main` is released automatically (see `.github/workflows/release.yml`).
 
+## [1.9.0] - 2026-12-03
+
+- New: cleanup rules (name or path, age, size), in the "Rules" page of the web UI or `config.json`. A rule never deletes anything: it
+  prepares a plan that you review. `wsldu --rules ~` does the same in the terminal. The age is read from the real disk: one recent
+  file inside is enough to leave a folder alone ([#8](https://github.com/koffijoel/wsldu/issues/8)).
+- New: a never-suggest list. Its folders are hidden from the suggestions and refused in every plan, also those of AI agents. If the
+  settings file is damaged, nothing is suggested until it is repaired.
+- Fixed: a confirmation opened right after another dialog could be taken as cancelled.
+- "AI plan" is now called "Plan to review" in the web UI.
+
 ## [1.8.0] - 2026-12-03
 
 - New: the last scan is shown at once when wsldu starts, with its age, and is replaced when the new scan ends. A rescan also keeps the
