@@ -1232,7 +1232,7 @@ async function viewTrash() {
 async function viewAbout() {
   const r = (k, v) => `<div class="row"><div class="dim">${esc(k)}</div><div>${v}</div></div>`;
   const a = (href, text) => `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>`;
-  const kinds = { pyz: t("single file"), git: t("git checkout"), pip: "pip / pipx" };
+  const kinds = { pyz: t("single file"), git: t("git checkout"), pip: "pip / pipx", scoop: "Scoop (Windows)" };
   const panel = (title, rows) => `<div class="panel" style="margin-top:20px"><div class="toolbar"><span class="title">${esc(title)}</span></div><div class="rows-about">${rows}</div></div>`;
   view().innerHTML = `<div class="panel hero"><div class="hh"><div><h1 class="brand">wsl<span>du</span></h1>
       <p>${esc(t("Find what fills your WSL disk, clean it up, and give the space back to Windows."))}</p></div>

@@ -17,6 +17,7 @@ jobs:
     runs-on: ubuntu-22.04
     outputs:
       created: ${{ steps.v.outputs.exists == 'false' }}
+      version: ${{ steps.v.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,14 +33,38 @@ jobs:
         run: |
           python3 tools/build_pyz.py
           python3 dist/wsldu.pyz --version
+          python3 tools/build_windows.py
           python3 tools/changelog.py "${{ steps.v.outputs.version }}" > dist/NOTES.md
       - name: Publish release
         if: steps.v.outputs.exists == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v${{ steps.v.outputs.version }}" dist/wsldu.pyz dist/wsldu.pyz.sha256 \
+          gh release create "v${{ steps.v.outputs.version }}" dist/wsldu.pyz dist/wsldu.pyz.sha256 dist/wsldu-windows.zip \
             --title "wsldu ${{ steps.v.outputs.version }}" --notes-file dist/NOTES.md --target "$GITHUB_SHA"
+
+  # Scoop reads bucket/wsldu.json from main (scoop bucket add wsldu https://github.com/koffijoel/wsldu). The hash is the one of the
+  # published zip. A push made with this token does not start the workflows again. A separate job: if it fails, PyPI is not affected.
+  scoop:
+    needs: release
+    if: needs.release.outputs.created == 'true'
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Update the manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          gh release download "v$VERSION" --pattern wsldu-windows.zip --dir dist
+          python3 tools/build_windows.py --manifest dist/wsldu-windows.zip
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add bucket/wsldu.json
+          git commit -m "Scoop manifest for $VERSION"
+          git push origin HEAD:main
 
   # PyPI via Trusted Publishing (no token): pypi.org > Publishing > add a (pending) publisher
   # owner koffijoel, repo wsldu, workflow release.yml, environment pypi. Then set the repository

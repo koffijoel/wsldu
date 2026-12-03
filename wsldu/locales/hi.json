@@ -584,5 +584,6 @@
   "Light": "हल्की",
   "Dark": "गहरी",
   "Same as the system": "सिस्टम के अनुसार",
-  "Light, dark, or the choice of the system": "हल्की, गहरी या सिस्टम के अनुसार"
+  "Light, dark, or the choice of the system": "हल्की, गहरी या सिस्टम के अनुसार",
+  "Installed with Scoop: run `scoop update wsldu` in Windows.": "Scoop से इंस्टॉल किया गया: Windows में `scoop update wsldu` चलाएँ।"
 }

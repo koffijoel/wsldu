@@ -584,5 +584,6 @@
   "Light": "Terang",
   "Dark": "Gelap",
   "Same as the system": "Ikuti sistem",
-  "Light, dark, or the choice of the system": "Terang, gelap, atau mengikuti sistem"
+  "Light, dark, or the choice of the system": "Terang, gelap, atau mengikuti sistem",
+  "Installed with Scoop: run `scoop update wsldu` in Windows.": "Dipasang dengan Scoop: jalankan `scoop update wsldu` di Windows."
 }

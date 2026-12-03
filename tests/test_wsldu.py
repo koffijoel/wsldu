@@ -940,6 +940,37 @@ class UpdateTest(unittest.TestCase):
             update.offer()
         return ask.call_count, su.called, ex.call_args and ex.call_args[0]
 
+    def test_scoop_install_is_never_updated_by_wsldu(self):
+        from unittest import mock
+        from wsldu import update
+        with mock.patch.dict(os.environ, WSLDU_MANAGED="scoop"), mock.patch.object(update, "_get") as get, \
+             mock.patch.object(update, "latest_release", return_value=dict(version="99.0.0", url="", pyz="x", sha256="y")), \
+             mock.patch.object(update, "_refresh"):
+            self.assertFalse(update.one_click())
+            ok, msg = update.self_update()
+        self.assertFalse(ok)
+        self.assertIn("scoop update wsldu", msg)
+        get.assert_not_called()
+        self.assertEqual(self.offer("y", kind="scoop"), (1, False, None))
+
+    def test_windows_package(self):
+        import zipfile
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        import build_pyz
+        import build_windows
+        out = tempfile.mkdtemp()
+        try:
+            build_pyz.build(out)
+            path = build_windows.build(out)
+            m = build_windows.manifest(path)
+            with zipfile.ZipFile(path) as z:
+                self.assertEqual(sorted(z.namelist()), ["LICENSE", "wsldu.cmd", "wsldu.pyz"])
+                self.assertIn(b"\r\n", z.read("wsldu.cmd"))              # cmd.exe misreads labels and blocks with LF only
+            self.assertIn(m["version"], m["url"])
+            self.assertRegex(m["hash"], r"^[0-9a-f]{64}$")
+        finally:
+            shutil.rmtree(out, ignore_errors=True)
+
     def test_offer_at_start(self):
         from wsldu import update
         asked, updated, cmd = self.offer("y")

@@ -584,5 +584,6 @@
   "Light": "Claro",
   "Dark": "Escuro",
   "Same as the system": "Igual ao sistema",
-  "Light, dark, or the choice of the system": "Claro, escuro ou o do sistema"
+  "Light, dark, or the choice of the system": "Claro, escuro ou o do sistema",
+  "Installed with Scoop: run `scoop update wsldu` in Windows.": "Instalado com o Scoop: execute `scoop update wsldu` no Windows."
 }

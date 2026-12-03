@@ -584,5 +584,6 @@
   "Light": "فاتح",
   "Dark": "داكن",
   "Same as the system": "مثل النظام",
-  "Light, dark, or the choice of the system": "فاتح أو داكن أو حسب النظام"
+  "Light, dark, or the choice of the system": "فاتح أو داكن أو حسب النظام",
+  "Installed with Scoop: run `scoop update wsldu` in Windows.": "تم التثبيت عبر Scoop: شغّل `scoop update wsldu` في Windows."
 }

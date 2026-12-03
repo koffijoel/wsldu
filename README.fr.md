@@ -82,6 +82,10 @@ Le script télécharge la dernière release (`wsldu.pyz`, somme sha256 vérifié
 <details><summary>Autres méthodes</summary>
 
 ```sh
+# depuis Windows, avec Scoop : tourne dans ta distribution WSL par défaut
+scoop bucket add wsldu https://github.com/koffijoel/wsldu
+scoop install wsldu
+
 # PyPI (pipx recommandé)
 pipx install wsldu
 
