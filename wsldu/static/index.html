@@ -14,13 +14,22 @@
   --mono: ui-monospace, "Cascadia Code", "SFMono-Regular", Menlo, Consolas, monospace;
   --sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
 }
+/* Dark: the system asks for it and light was not chosen, or dark was chosen. Keep both blocks equal (checked by the tests). */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme=light]) {
     --bg: #0e1013; --panel: #171a1f; --raised: #1e2228; --ink: #e9ecef; --muted: #a3a9b3; --line: #262a31;
     --used: #c9d1d9; --air: #45c2ac;
     --accent: #45c2ac; --accent-soft: #15302b; --warn: #e3a74f; --warn-soft: #3a2c16;
     --danger: #f07167; --danger-soft: #3d1f1c; --bar: #34413d; --bar-big: #4cc2ad; --on: #08211c; --cell: #2b3138;
+    color-scheme: dark;
   }
+}
+:root[data-theme=dark] {
+    --bg: #0e1013; --panel: #171a1f; --raised: #1e2228; --ink: #e9ecef; --muted: #a3a9b3; --line: #262a31;
+    --used: #c9d1d9; --air: #45c2ac;
+    --accent: #45c2ac; --accent-soft: #15302b; --warn: #e3a74f; --warn-soft: #3a2c16;
+    --danger: #f07167; --danger-soft: #3d1f1c; --bar: #34413d; --bar-big: #4cc2ad; --on: #08211c; --cell: #2b3138;
+    color-scheme: dark;
 }
 /* No visible scroll bar anywhere; wheel, touch and keyboard scrolling still work. */
 * { box-sizing: border-box; scrollbar-width: none; }
@@ -65,6 +74,9 @@ kbd { font: 12px/16px var(--mono); border: 1px solid var(--line); border-radius:
 .crumb { font-weight: 500; white-space: nowrap; }
 .status { flex: 1; min-width: 0; text-align: end; font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .status.old { color: var(--warn); }
+.theme { display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--raised); flex: none; }
+.theme button { width: 30px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
+.theme button[aria-pressed=true] { background: var(--panel); color: var(--ink); } .theme .i { width: 15px; height: 15px; }
 .mob, #tabs { display: none; }
 #tip { position: fixed; left: 0; top: 0; z-index: 9; background: var(--ink); color: var(--bg); border-radius: 6px; padding: 4px 8px; font-size: 13px; visibility: hidden; pointer-events: none; white-space: nowrap; }
 #tip.on { visibility: visible; }
@@ -275,6 +287,7 @@ dialog .df { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 20
     <header id="top">
       <span class="crumb" id="crumb"></span><span class="status" id="status"></span>
       <button class="icb mob" id="findm"></button>
+      <span id="themeb" class="desk"></span>
       <button id="langb" class="btn desk" aria-haspopup="listbox"></button>
       <button class="btn desk" id="quit"></button>
     </header>
@@ -383,7 +396,7 @@ let mode = "map";            // explorer: map, list or big files
 let tab = location.hash.slice(1) || (B.plan ? "plan" : "home");
 if (tab === "big") { tab = "explorer"; mode = "big"; }
 let cwd = null, S = null, W = null, CL = null, GR = null, TR = null;      // state, Windows, cleanup, growth
-const ICONS = { settings: "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2", rules: "M4 6h10M18 6h2M4 12h2M10 12h10M4 18h8M16 18h4M14 4v4M8 10v4M14 16v4", trash: "M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14", about: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v5M12 8h.01", home: "M3 11l9-8 9 8v10h-6v-7H9v7H3z", explorer: "M3 6h7l2 2h9v12H3z", grew: "M3 17l6-6 4 4 8-9M15 6h6v6", free: "M4 20h16M6 20l2-9h8l2 9M12 11V3",
+const ICONS = { light: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4", dark: "M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z", system: "M3 5h18v11H3zM9 20h6M12 16v4", settings: "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2", rules: "M4 6h10M18 6h2M4 12h2M10 12h10M4 18h8M16 18h4M14 4v4M8 10v4M14 16v4", trash: "M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14", about: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v5M12 8h.01", home: "M3 11l9-8 9 8v10h-6v-7H9v7H3z", explorer: "M3 6h7l2 2h9v12H3z", grew: "M3 17l6-6 4 4 8-9M15 6h6v6", free: "M4 20h16M6 20l2-9h8l2 9M12 11V3",
   disks: "M3 5h18v14H3zM7 15h.01M11 15h6", more: "M5 12h.01M12 12h.01M19 12h.01", find: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l5 5", rail: "M3 4h18v16H3zM9 4v16", down: "M6 9l6 6 6-6" };
 const ico = (n) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[n] || ICONS.free}"/></svg>`;
 let railPref = null, openFree = true;
@@ -468,6 +481,17 @@ function openSheet() {
   s.onclick = (e) => { if (e.target === s) s.close(); };
   s.showModal();
 }
+const themeSwitch = () => { const n = { light: t("Light"), dark: t("Dark"), system: t("Same as the system") };
+  return `<span class="theme" role="group" aria-label="${esc(t("Theme"))}">${Object.keys(n).map((k) => `<button type="button" data-th="${k}" aria-pressed="${B.theme === k}" aria-label="${esc(n[k])}" title="${esc(n[k])}">${ico(k)}</button>`).join("")}</span>`; };
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-th]");
+  if (!b) return;
+  B.theme = b.dataset.th;
+  if (B.theme === "system") document.documentElement.removeAttribute("data-theme"); else document.documentElement.dataset.theme = B.theme;
+  document.querySelectorAll("[data-th]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.th === B.theme));
+  const r = await api("/api/settings/save", { key: "theme", value: B.theme }).catch((x) => ({ message: x.message }));
+  if (!r.ok) toast(r.message);
+});
 const langNow = () => (B.langs || []).find((l) => l.code === B.lang) || { code: B.lang, name: B.lang, english: "", flag: "" };
 const flagImg = (l) => l.flag ? `<img class="flag" src="${esc(l.flag)}" alt="">` : "";
 const langFace = () => { const l = langNow(); return `${flagImg(l)}<span class="iso">${esc(l.code)}</span><span>${esc(l.name)}</span>`; };
@@ -1112,6 +1136,7 @@ async function viewSettings() {
   view().innerHTML = `<div class="panel"><div class="toolbar"><span class="title">${esc(t("Settings"))}</span></div><div class="rows-set">
     ${row(t("Alert when the Windows drive is almost full"), t("A Windows notification with the estimated gain, once a day at most, even when WSL is stopped. It uses a Windows scheduled task and never compacts anything."),
       W && !W.error ? `${gb ? `<button class="btn" id="atest">${esc(t("Test"))}</button>` : ""}<select class="btn" id="agb" aria-label="${esc(t("Threshold"))}">${sizes.map((n) => opt(n, gb, n ? t("under {n} GB", { n }) : t("disabled"))).join("")}</select>` : `<span class="dim">${esc(W ? W.error : t("Asking Windows…"))}</span>`)}
+    ${row(t("Theme"), t("Light, dark, or the choice of the system"), themeSwitch())}
     ${row(t("Trash"), t("How long deleted files and folders can be restored"), `<select class="btn" id="sdays" aria-label="${esc(t("Trash"))}" ${d.forced.trash_days ? "disabled" : ""}>${days.map((n) => opt(n, d.trash_days, n ? t("{n} days", { n }) : t("disabled"))).join("")}</select>`)}
     ${row(t("Scan history and last result"), t("Kept on this machine only: what grew, and an immediate start"), box("history", t("Scan history and last result")))}
     ${row(t("Look for updates when wsldu starts"), t("Asks GitHub for the latest version"), box("update_check", t("Look for updates when wsldu starts")))}
@@ -1273,6 +1298,7 @@ async function load() {
 document.documentElement.lang = B.lang;
 document.documentElement.dir = B.rtl ? "rtl" : "ltr";
 $("#langb").innerHTML = langFace() + ico("down"); $("#langb").setAttribute("aria-label", t("Language") + ": " + langNow().name);
+$("#themeb").innerHTML = themeSwitch();
 $("#langb").onclick = (e) => openLangs(e.currentTarget);
 $("#quit").textContent = t("Quit");
 $("#findm").innerHTML = ico("find"); $("#findm").setAttribute("aria-label", t("Search")); $("#findm").onclick = openFind;

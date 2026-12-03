@@ -3,6 +3,11 @@
 All notable changes to wsldu. Versions follow [semver](https://semver.org); every version bump
 merged into `main` is released automatically (see `.github/workflows/release.yml`).
 
+## [1.12.0] - 2026-12-03
+
+- New: light, dark or system theme in the web UI, in the header and the Settings page. Same choice on the website.
+- The website has three step-by-step guides and a FAQ, in English and French.
+
 ## [1.11.0] - 2026-12-03
 
 - New: wsldu looks for an update when it starts and offers to install it, before anything else: a question in the terminal, a dialog in

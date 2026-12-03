@@ -251,7 +251,7 @@ class State:
             return dict(ok=ok, freed=freed, message=msg)
         if name == "settings/save":
             key, value = body.get("key"), body.get("value")
-            if key not in ("history", "update_check") or not isinstance(value, bool):
+            if not (key in ("history", "update_check") and isinstance(value, bool) or key == "theme" and value in ("light", "dark", "system")):
                 return dict(ok=False, message=_("Invalid selection."))
             settings.save(**{key: value})
             return dict(ok=True)
@@ -430,8 +430,11 @@ class Handler(BaseHTTPRequestHandler):
             page = pkgutil.get_data("wsldu", "static/index.html").decode("utf-8")   # works inside wsldu.pyz
             boot = dict(token=self.state.token, lang=i18n.LANG, i18n=i18n.table(), version=__version__,
                         langs=i18n.details(), rtl=i18n.LANG.split("-")[0] in i18n.RTL, repo="https://github.com/" + core.REPO,
+                        theme=settings.get("theme", "system", broken="system"),
                         trash=trash.days(), python=platform.python_version(), install=update.install_kind()[0],
                         plan=bool(self.state.plan_path))
+            if boot["theme"] in ("light", "dark"):                # in the page itself: no flash of the other theme
+                page = page.replace("<html ", f'<html data-theme="{boot["theme"]}" ', 1)
             page = page.replace("/*__BOOT__*/", "window.BOOT = " + json.dumps(boot, ensure_ascii=False) + ";")
             return self.send(200, page.encode(), "text/html; charset=utf-8")
         if not url.path.startswith("/api/") or not self.guard(self.headers.get("X-Wsldu-Token")):

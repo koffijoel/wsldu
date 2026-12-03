@@ -579,5 +579,10 @@
   "↳ gain unknown": "↳ बचत अज्ञात",
   "↳ gain unknown: the distro is stopped (press e)": "↳ बचत अज्ञात: डिस्ट्रो रुका हुआ है (e दबाएँ)",
   "↳ used inside Linux: {used} → ~{rec} reclaimable by compaction": "↳ Linux के अंदर इस्तेमाल हुआ: {used} → कॉम्पैक्शन से ~{rec} वापस मिल सकता है",
-  "⚠ {n} unreadable → run with sudo": "⚠ {n} पढ़े नहीं जा सके → sudo से चलाएँ"
+  "⚠ {n} unreadable → run with sudo": "⚠ {n} पढ़े नहीं जा सके → sudo से चलाएँ",
+  "Theme": "थीम",
+  "Light": "हल्की",
+  "Dark": "गहरी",
+  "Same as the system": "सिस्टम के अनुसार",
+  "Light, dark, or the choice of the system": "हल्की, गहरी या सिस्टम के अनुसार"
 }

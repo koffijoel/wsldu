@@ -317,6 +317,14 @@ not needed.
 | `WSLDU_TRASH_DAYS=30` | How long the trash keeps items (default 7; `0` disables the trash). |
 | `WSLDU_NO_HISTORY=1` | Do not record or read the scan history and the cached scans (same as `--no-history`). |
 
+## Guides
+
+Step by step, with or without wsldu:
+
+- [How to shrink ext4.vhdx and get WSL 2 disk space back on Windows](https://koffijoel.github.io/wsldu/guides/shrink-wsl-ext4-vhdx/)
+- [docker_data.vhdx is huge: free Docker disk space on Windows with WSL 2](https://koffijoel.github.io/wsldu/guides/docker-desktop-vhdx-too-big/)
+- [WSL disk full? Find what takes the space in Ubuntu on Windows](https://koffijoel.github.io/wsldu/guides/find-what-fills-wsl-disk/)
+
 ## Contributing
 
 Issues and pull requests are welcome: see the [roadmap](ROADMAP.md) and the

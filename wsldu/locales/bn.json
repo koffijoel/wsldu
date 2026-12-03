@@ -579,5 +579,10 @@
   "↳ gain unknown": "↳ সাশ্রয় অজানা",
   "↳ gain unknown: the distro is stopped (press e)": "↳ সাশ্রয় অজানা: ডিস্ট্রো বন্ধ (e চাপুন)",
   "↳ used inside Linux: {used} → ~{rec} reclaimable by compaction": "↳ Linux এর ভেতরে ব্যবহৃত: {used} → কমপ্যাকশনে ~{rec} ফেরত পাওয়া যায়",
-  "⚠ {n} unreadable → run with sudo": "⚠ {n}টি পড়া যায়নি → sudo দিয়ে চালান"
+  "⚠ {n} unreadable → run with sudo": "⚠ {n}টি পড়া যায়নি → sudo দিয়ে চালান",
+  "Theme": "থিম",
+  "Light": "হালকা",
+  "Dark": "গাঢ়",
+  "Same as the system": "সিস্টেম অনুযায়ী",
+  "Light, dark, or the choice of the system": "হালকা, গাঢ় বা সিস্টেম অনুযায়ী"
 }

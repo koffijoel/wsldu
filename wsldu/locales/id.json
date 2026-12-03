@@ -579,5 +579,10 @@
   "↳ gain unknown": "↳ perolehan tidak diketahui",
   "↳ gain unknown: the distro is stopped (press e)": "↳ perolehan tidak diketahui: distro berhenti (tekan e)",
   "↳ used inside Linux: {used} → ~{rec} reclaimable by compaction": "↳ dipakai di dalam Linux: {used} → ~{rec} dapat dikembalikan dengan pemadatan",
-  "⚠ {n} unreadable → run with sudo": "⚠ {n} tidak dapat dibaca → jalankan dengan sudo"
+  "⚠ {n} unreadable → run with sudo": "⚠ {n} tidak dapat dibaca → jalankan dengan sudo",
+  "Theme": "Tema",
+  "Light": "Terang",
+  "Dark": "Gelap",
+  "Same as the system": "Ikuti sistem",
+  "Light, dark, or the choice of the system": "Terang, gelap, atau mengikuti sistem"
 }

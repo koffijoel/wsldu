@@ -3,24 +3,47 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>wsldu: give your WSL disk space back to Windows</title>
+<title>wsldu: shrink ext4.vhdx and give WSL disk space back to Windows</title>
 <meta name="description" content="Find what fills your WSL disk, clean it up, and compact ext4.vhdx so Windows gets the space back. Terminal UI, web UI, Docker aware, AI-agent ready. Free and open source.">
-<meta property="og:title" content="wsldu: give your WSL disk space back to Windows">
-<meta property="og:description" content="Find what fills your WSL disk, clean it up, and compact ext4.vhdx so Windows gets the space back. Terminal UI, web UI, Docker aware, AI-agent ready. Free and open source.">
-<meta property="og:image" content="https://koffijoel.github.io/wsldu/img/en-home.png">
+<link rel="canonical" href="https://koffijoel.github.io/wsldu/">
 <link rel="alternate" hreflang="en" href="https://koffijoel.github.io/wsldu/">
 <link rel="alternate" hreflang="fr" href="https://koffijoel.github.io/wsldu/fr/">
+<link rel="alternate" hreflang="x-default" href="https://koffijoel.github.io/wsldu/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="wsldu">
+<meta property="og:locale" content="en_US">
+<meta property="og:url" content="https://koffijoel.github.io/wsldu/">
+<meta property="og:title" content="wsldu: shrink ext4.vhdx and give WSL disk space back to Windows">
+<meta property="og:description" content="Find what fills your WSL disk, clean it up, and compact ext4.vhdx so Windows gets the space back. Terminal UI, web UI, Docker aware, AI-agent ready. Free and open source.">
+<meta property="og:image" content="https://koffijoel.github.io/wsldu/img/en-home.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="860">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0b0b0d" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff">
+<script>(function () {
+  var r = document.documentElement, q = matchMedia("(prefers-color-scheme: dark)"), k = "wsldu-theme", c = "system";
+  try { c = localStorage.getItem(k) || c; } catch (e) {}
+  function show() {
+    if (c === "system") r.removeAttribute("data-theme"); else r.setAttribute("data-theme", c);
+    document.querySelector("meta[name=theme-color]").content = c === "dark" || (c === "system" && q.matches) ? "#0b0b0d" : "#ffffff";
+    document.querySelectorAll(".theme button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.theme === c)); });
+  }
+  show(); q.addEventListener("change", show); document.addEventListener("DOMContentLoaded", show);
+  document.addEventListener("click", function (ev) {
+    var b = ev.target.closest(".theme button"); if (!b) return;
+    c = b.dataset.theme; try { if (c === "system") localStorage.removeItem(k); else localStorage.setItem(k, c); } catch (e) {} show();
+  });
+})();</script>
 <link rel="stylesheet" href="style.css">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "wsldu", "description": "Find what fills your WSL disk, clean it up, and compact ext4.vhdx so Windows gets the space back. Terminal UI, web UI, Docker aware, AI-agent ready. Free and open source.", "url": "https://koffijoel.github.io/wsldu/", "applicationCategory": "UtilitiesApplication", "operatingSystem": "Windows 10, Windows 11 (WSL 2)", "softwareVersion": "1.12.0", "downloadUrl": "https://github.com/koffijoel/wsldu/releases/latest", "license": "https://github.com/koffijoel/wsldu/blob/main/LICENSE", "isAccessibleForFree": true, "inLanguage": "en", "screenshot": "https://koffijoel.github.io/wsldu/img/en-home.png", "sameAs": ["https://github.com/koffijoel/wsldu", "https://pypi.org/project/wsldu/"], "author": {"@type": "Person", "name": "Koffi Joel"}, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script><script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "inLanguage": "en", "mainEntity": [{"@type": "Question", "name": "Why does Windows not get the space back when I delete files in WSL?", "acceptedAnswer": {"@type": "Answer", "text": "WSL 2 stores Linux in a virtual disk file, ext4.vhdx. By default it grows with your data and keeps its size when you delete files. It has to be compacted while WSL is stopped."}}, {"@type": "Question", "name": "Does it work on Windows Home?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. wsldu uses diskpart when Optimize-VHD, which comes with the Hyper-V tools, is not available."}}, {"@type": "Question", "name": "Can I lose data?", "acceptedAnswer": {"@type": "Answer", "text": "wsldu asks before every deletion, and files and folders can go to a trash. Compaction uses Microsoft's own tools, but it modifies the virtual disk file: back up important data first."}}, {"@type": "Question", "name": "How much space will I get back?", "acceptedAnswer": {"@type": "Answer", "text": "About the difference between the size of ext4.vhdx and what Linux really uses. wsldu shows this estimate, and wsldu --compact --dry-run changes nothing."}}, {"@type": "Question", "name": "Is wsldu free?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. It is open source under the MIT license, without telemetry. It only asks GitHub for its latest version when it starts, and you can turn that off."}}]}</script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="top"><div class="wrap top-in">
   <a class="brand" href="#"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" fill="currentColor"/><path d="M7 16V9M10.5 16v-4M14 16v-2" stroke="var(--bg)" stroke-width="2" stroke-linecap="round"/><rect x="16.25" y="7.5" width="2.5" height="8.5" rx="1" fill="var(--air)"/></svg><span>wsldu</span></a>
   <nav class="nav" id="nav" aria-label="Main"><a href="#why">Why</a><a href="#features">Features</a><a href="#compaction">Compaction</a><a href="#ai">AI mode</a><a href="#install">Install</a><a class="nav-lang" href="fr/">Français</a></nav>
-  <div class="top-act"><a class="lang" href="fr/">Français</a>
+  <div class="top-act"><a class="lang" href="fr/">Français</a><div class="theme" role="group" aria-label="Theme"><button type="button" data-theme="light" aria-pressed="false" aria-label="Light" title="Light"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/></svg></button><button type="button" data-theme="dark" aria-pressed="false" aria-label="Dark" title="Dark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg></button><button type="button" data-theme="system" aria-pressed="false" aria-label="Same as the system" title="Same as the system"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v11H3zM9 20h6M12 16v4"/></svg></button></div>
     <a class="btn ghost small" href="https://github.com/koffijoel/wsldu">GitHub</a>
     <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav" aria-label="Menu">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div>
@@ -28,7 +51,7 @@
 <main id="main">
 
 <section class="hero"><div class="wrap">
-  <p class="kicker"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" fill="currentColor"/><path d="M7 16V9M10.5 16v-4M14 16v-2" stroke="var(--bg)" stroke-width="2" stroke-linecap="round"/><rect x="16.25" y="7.5" width="2.5" height="8.5" rx="1" fill="var(--air)"/></svg>v1.11.0 · free and open source · for WSL 2</p>
+  <p class="kicker"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" fill="currentColor"/><path d="M7 16V9M10.5 16v-4M14 16v-2" stroke="var(--bg)" stroke-width="2" stroke-linecap="round"/><rect x="16.25" y="7.5" width="2.5" height="8.5" rx="1" fill="var(--air)"/></svg>v1.12.0 · free and open source · for WSL 2</p>
   <h1>You deleted 40 GB in WSL<br>Windows got 0 back<span class="stop" aria-hidden="true"></span></h1>
   <p class="lead">WSL keeps Linux in a virtual disk that grows but never shrinks. wsldu finds what fills it, cleans it safely, and compacts the disk so the space really returns to Windows.</p>
   <div class="cta"><a class="btn" href="#install">Install <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
@@ -36,7 +59,7 @@
   <div class="oneliner"><code>curl -fsSL https://raw.githubusercontent.com/koffijoel/wsldu/main/install.sh | sh</code><button class="copy" type="button" data-copy="curl -fsSL https://raw.githubusercontent.com/koffijoel/wsldu/main/install.sh | sh">Copy</button></div>
   <div class="window">
     <div class="win-bar"><i></i><i></i><i></i><span>localhost:8765 · wsldu --web</span></div>
-    <img src="img/en-home.png" alt="wsldu web UI, overview" width="1280" height="860">
+    <img src="img/en-home.png" alt="wsldu web interface: space used inside WSL and empty space still taken from Windows in ext4.vhdx" width="1280" height="860">
   </div>
 </div></section>
 
@@ -72,7 +95,7 @@
 </div></section>
 
 <section id="ai" class="sec"><div class="wrap split rev">
-  <img class="shot" src="img/en-plan.png" alt="" loading="lazy" width="1280" height="860">
+  <img class="shot" src="img/en-plan.png" alt="Reviewing a WSL cleanup plan proposed by an AI agent" loading="lazy" width="1280" height="860">
   <div>
     <p class="k">AI mode</p>
     <h2>The agent proposes, you decide</h2>
@@ -95,6 +118,16 @@
   <ul class="lines"><li>Every deletion asks first and shows the exact command</li><li>System paths, your home, ~/.ssh and Windows drives are always refused</li><li>The web UI listens on localhost only, with a random token per run</li><li>Compaction runs no Linux code with administrator rights</li></ul>
 </div></section>
 
+<section id="guides" class="sec"><div class="wrap">
+  <div class="head"><p class="k">Guides</p><h2>Step by step, with or without wsldu</h2></div>
+  <div class="cells three"><a class="cell" href="guides/shrink-wsl-ext4-vhdx/"><h3>How to shrink ext4.vhdx and get WSL 2 disk space back on Windows</h3><p>ext4.vhdx does not shrink when you delete files in WSL 2. How to find it and compact it with fstrim, diskpart or Optimize-VHD on Windows 10 and 11, Home or Pro.</p></a><a class="cell" href="guides/docker-desktop-vhdx-too-big/"><h3>docker_data.vhdx is huge: free Docker disk space on Windows with WSL 2</h3><p>Docker Desktop&#x27;s docker_data.vhdx keeps its size after docker system prune. How to see what Docker uses, clean it safely and compact the virtual disk on Windows.</p></a><a class="cell" href="guides/find-what-fills-wsl-disk/"><h3>WSL disk full? Find what takes the space in Ubuntu on Windows</h3><p>Find the biggest folders and files in WSL 2 with du, ncdu or wsldu, and what is safe to delete: node_modules, pip, npm and apt caches, logs, Docker, AI models.</p></a></div>
+</div></section>
+
+<section id="faq" class="sec"><div class="wrap split">
+  <div><p class="k">Questions</p><h2>Before you try it</h2></div>
+  <dl class="faq"><div><dt>Why does Windows not get the space back when I delete files in WSL?</dt><dd>WSL 2 stores Linux in a virtual disk file, ext4.vhdx. By default it grows with your data and keeps its size when you delete files. It has to be compacted while WSL is stopped.</dd></div><div><dt>Does it work on Windows Home?</dt><dd>Yes. wsldu uses diskpart when Optimize-VHD, which comes with the Hyper-V tools, is not available.</dd></div><div><dt>Can I lose data?</dt><dd>wsldu asks before every deletion, and files and folders can go to a trash. Compaction uses Microsoft&#x27;s own tools, but it modifies the virtual disk file: back up important data first.</dd></div><div><dt>How much space will I get back?</dt><dd>About the difference between the size of ext4.vhdx and what Linux really uses. wsldu shows this estimate, and wsldu --compact --dry-run changes nothing.</dd></div><div><dt>Is wsldu free?</dt><dd>Yes. It is open source under the MIT license, without telemetry. It only asks GitHub for its latest version when it starts, and you can turn that off.</dd></div></dl>
+</div></section>
+
 <section id="install" class="sec"><div class="wrap">
   <div class="band">
     <h2>One line to install<span class="stop" aria-hidden="true"></span></h2>
@@ -109,7 +142,7 @@
 <footer><div class="wrap foot">
   <div class="foot-brand"><a class="brand" href="#"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" fill="currentColor"/><path d="M7 16V9M10.5 16v-4M14 16v-2" stroke="var(--bg)" stroke-width="2" stroke-linecap="round"/><rect x="16.25" y="7.5" width="2.5" height="8.5" rx="1" fill="var(--air)"/></svg><span>wsldu</span></a><p>Give your WSL disk space back to Windows. MIT licensed. Not affiliated with Microsoft.</p>
     <a class="lang" href="fr/">Français</a></div>
-  <div><p class="col-h">Product</p><a href="#features">Features</a><a href="#compaction">Compaction</a><a href="#ai">AI mode</a><a href="#install">Install</a></div><div><p class="col-h">Docs</p><a href="https://github.com/koffijoel/wsldu#readme">README</a><a href="https://github.com/koffijoel/wsldu/blob/main/CHANGELOG.md">Changelog</a><a href="https://github.com/koffijoel/wsldu#translations">Translations</a></div><div><p class="col-h">Project</p><a href="https://github.com/koffijoel/wsldu">GitHub</a><a href="https://pypi.org/project/wsldu/">PyPI</a><a href="https://www.patreon.com/koffijoel">Patreon</a><a href="https://github.com/koffijoel/wsldu/blob/main/LICENSE">License</a></div>
+  <div><p class="col-h">Product</p><a href="#features">Features</a><a href="#compaction">Compaction</a><a href="#ai">AI mode</a><a href="#guides">Guides</a><a href="#faq">FAQ</a></div><div><p class="col-h">Docs</p><a href="https://github.com/koffijoel/wsldu#readme">README</a><a href="https://github.com/koffijoel/wsldu/blob/main/CHANGELOG.md">Changelog</a><a href="https://github.com/koffijoel/wsldu#translations">Translations</a></div><div><p class="col-h">Project</p><a href="https://github.com/koffijoel/wsldu">GitHub</a><a href="https://pypi.org/project/wsldu/">PyPI</a><a href="https://www.patreon.com/koffijoel">Patreon</a><a href="https://github.com/koffijoel/wsldu/blob/main/LICENSE">License</a></div>
 </div></footer>
 <script>
 document.querySelectorAll(".copy").forEach(function (b) {

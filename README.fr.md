@@ -354,6 +354,14 @@ le compactage est inutile.
 | `WSLDU_TRASH_DAYS=30` | Durée de conservation dans la corbeille (7 par défaut ; `0` la désactive). |
 | `WSLDU_NO_HISTORY=1` | Ne pas enregistrer ni lire l'historique et les analyses en cache (comme `--no-history`). |
 
+## Guides
+
+Pas à pas, avec ou sans wsldu :
+
+- [Réduire ext4.vhdx et récupérer l'espace disque de WSL 2 sous Windows](https://koffijoel.github.io/wsldu/fr/guides/reduire-ext4-vhdx-wsl/)
+- [docker_data.vhdx énorme : libérer l'espace disque de Docker sous Windows](https://koffijoel.github.io/wsldu/fr/guides/docker-desktop-vhdx-trop-gros/)
+- [Disque WSL plein ? Trouver ce qui prend la place dans Ubuntu sous Windows](https://koffijoel.github.io/wsldu/fr/guides/disque-wsl-plein/)
+
 ## Contribuer
 
 Les issues et pull requests sont bienvenues : voir la [roadmap](ROADMAP.md) (en anglais) et les

@@ -125,6 +125,15 @@ class Helpers(unittest.TestCase):
             i18n.set_lang("en")
             shutil.rmtree(tmp, ignore_errors=True)
 
+    def test_dark_theme_blocks_are_equal(self):
+        import re
+        for name in ("wsldu/static/index.html", "site/style.css"):
+            with open(os.path.join(ROOT, name), encoding="utf-8") as f:
+                css = f.read()
+            auto = re.search(r":root:not\(\[data-theme=light\]\) \{\n(.*?)\n  \}", css, re.S)[1]
+            chosen = re.search(r":root\[data-theme=dark\] \{\n(.*?)\n\}", css, re.S)[1]
+            self.assertEqual(auto, chosen, name)
+
     def test_languages_of_the_web_menu(self):
         langs = {x["code"]: x for x in i18n.details()}
         self.assertEqual(len(langs), 12)
@@ -831,6 +840,7 @@ class WebTest(unittest.TestCase):
         self.assertTrue(os.path.exists(path))
 
     def test_rules(self):
+        self.assertFalse(self.call("/api/settings/save", {"key": "theme", "value": "pink"})["ok"])
         self.assertEqual(len(self.call("/api/rules")["rules"]), 3)
         self.assertFalse(self.call("/api/rules/save", {"rules": [{"match": "*", "days": 1}]})["ok"])
         self.assertFalse(self.call("/api/rules/never", {"never": ["relative"]})["ok"])
