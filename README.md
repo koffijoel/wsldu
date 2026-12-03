@@ -226,6 +226,13 @@ wsldu --install-skill        # -> ~/.claude/skills/wsldu/SKILL.md
 Then ask: *"my WSL disk is full, what can I delete?"*. For other agents, point them to
 [`wsldu/skill/SKILL.md`](wsldu/skill/SKILL.md) or [`AGENTS.md`](AGENTS.md).
 
+### Assistant in the web UI
+
+Settings > AI assistant connects Claude with your own API key (billed to you by Anthropic), or a model that runs on this machine with Ollama.
+It is off by default. With Claude, your messages and the names and sizes of folders, disks and Docker objects are sent to Anthropic, never the
+content of files. The key is stored in `~/.config/wsldu/ai-key`, readable by you only. **The model has no tool that deletes**: it shows cards, wsldu
+checks every item and you click. Answers can be wrong, above all with small local models.
+
 ### MCP server
 
 Agents that speak the [Model Context Protocol](https://modelcontextprotocol.io) can use wsldu directly. For Claude Code:
