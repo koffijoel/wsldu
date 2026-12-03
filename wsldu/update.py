@@ -119,8 +119,9 @@ def offer():
     latest = check_now()
     if not latest or skip or not (sys.stdin.isatty() and sys.stdout.isatty()):
         return
-    if install_kind()[0] == "pip":
-        print(notice_text(latest).replace("wsldu --update", "pipx upgrade wsldu"))
+    by_hand = dict(pip="pipx upgrade wsldu", scoop="scoop update wsldu").get(install_kind()[0])
+    if by_hand:
+        print(notice_text(latest).replace("wsldu --update", by_hand))
         input(_("Press Enter to continue... "))
         return
     ask = _("wsldu {new} is available (you have {cur}).", new=latest, cur=__version__) + " " + _("Update now? (y/N)") + " "
@@ -151,7 +152,9 @@ def notice_text(latest):
 
 
 def install_kind():
-    """'pyz' (single file), 'git' (checkout) or 'pip' (pip / pipx)."""
+    """'pyz' (single file), 'git' (checkout), 'pip' (pip / pipx) or 'scoop' (Windows launcher)."""
+    if os.environ.get("WSLDU_MANAGED") == "scoop":
+        return "scoop", None                       # Scoop owns the file: it must do the updates
     main = os.path.realpath(sys.argv[0])
     if zipfile.is_zipfile(main):
         return "pyz", main
@@ -184,6 +187,8 @@ def self_update(check_only=False):
     if kind == "git":
         rc = subprocess.run(["git", "-C", where, "pull", "--ff-only"]).returncode
         return rc == 0, (_("Updated to {v}.", v=rel["version"]) if rc == 0 else _("git pull failed."))
+    if kind == "scoop":
+        return False, _("Installed with Scoop: run `scoop update wsldu` in Windows.")
     if kind == "pip":
         return False, _("Installed with pip/pipx: run `pipx upgrade wsldu` (or reinstall with pip).")
     if not rel["pyz"]:

@@ -584,5 +584,6 @@
   "Light": "Hell",
   "Dark": "Dunkel",
   "Same as the system": "Wie das System",
-  "Light, dark, or the choice of the system": "Hell, dunkel oder wie das System"
+  "Light, dark, or the choice of the system": "Hell, dunkel oder wie das System",
+  "Installed with Scoop: run `scoop update wsldu` in Windows.": "Mit Scoop installiert: Führe `scoop update wsldu` in Windows aus."
 }

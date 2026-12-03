@@ -3,6 +3,11 @@
 All notable changes to wsldu. Versions follow [semver](https://semver.org); every version bump
 merged into `main` is released automatically (see `.github/workflows/release.yml`).
 
+## [1.13.0] - 2026-12-03
+
+- New: installation from Windows with Scoop. A small launcher runs wsldu inside the default WSL distribution, nothing is installed in Linux.
+  The manifest is updated by the release workflow ([#13](https://github.com/koffijoel/wsldu/issues/13)).
+
 ## [1.12.0] - 2026-12-03
 
 - New: light, dark or system theme in the web UI, in the header and the Settings page. Same choice on the website.

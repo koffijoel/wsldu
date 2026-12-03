@@ -584,5 +584,6 @@
   "Light": "Светлая",
   "Dark": "Тёмная",
   "Same as the system": "Как в системе",
-  "Light, dark, or the choice of the system": "Светлая, тёмная или как в системе"
+  "Light, dark, or the choice of the system": "Светлая, тёмная или как в системе",
+  "Installed with Scoop: run `scoop update wsldu` in Windows.": "Установлено через Scoop: выполните `scoop update wsldu` в Windows."
 }

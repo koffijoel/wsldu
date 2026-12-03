@@ -584,5 +584,6 @@
   "Light": "浅色",
   "Dark": "深色",
   "Same as the system": "跟随系统",
-  "Light, dark, or the choice of the system": "浅色、深色或跟随系统"
+  "Light, dark, or the choice of the system": "浅色、深色或跟随系统",
+  "Installed with Scoop: run `scoop update wsldu` in Windows.": "通过 Scoop 安装：请在 Windows 中运行 `scoop update wsldu`。"
 }

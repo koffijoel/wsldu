@@ -74,6 +74,10 @@ This downloads the latest release (`wsldu.pyz`, sha256-checked) to `~/.local/bin
 <details><summary>Other ways</summary>
 
 ```sh
+# from Windows, with Scoop: runs inside your default WSL distribution
+scoop bucket add wsldu https://github.com/koffijoel/wsldu
+scoop install wsldu
+
 # PyPI (pipx recommended)
 pipx install wsldu
 
