@@ -3,6 +3,13 @@
 All notable changes to wsldu. Versions follow [semver](https://semver.org); every version bump
 merged into `main` is released automatically (see `.github/workflows/release.yml`).
 
+## [1.10.0] - 2026-12-03
+
+- New: the gain of a compaction is estimated for every running distro, not only the current one. A stopped distro is never started on
+  its own: "Start it to measure" in the web UI, `e` in the terminal UI or `wsldu --estimate NAME` do it when you ask. The disk of
+  Docker Desktop is marked as unknown ([#9](https://github.com/koffijoel/wsldu/issues/9)).
+- `fstrim` also runs in the other selected distros before a compaction, when they are running.
+
 ## [1.9.0] - 2026-12-03
 
 - New: cleanup rules (name or path, age, size), in the "Rules" page of the web UI or `config.json`. A rule never deletes anything: it

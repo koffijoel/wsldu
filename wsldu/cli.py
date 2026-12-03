@@ -40,6 +40,8 @@ def build_parser():
     mode.add_argument("--clear-history", action="store_true", help=_("delete the scan history and the cached scans"))
     mode.add_argument("--compact", action="store_true",
                       help=_("fstrim + compact the WSL / Docker Desktop virtual disks on Windows"))
+    mode.add_argument("--estimate", metavar="DISTRO",
+                      help=_("measure what compaction would give back for another distro (starts it if it is stopped)"))
     mode.add_argument("--doctor", action="store_true", help=_("check the setup; user names are masked in the output"))
     mode.add_argument("--install-task", action="store_true",
                       help=_("install the Windows scheduled task used for prompt-free silent compaction"))
@@ -85,7 +87,8 @@ def print_plan(plan):
     print("\n" + _("Virtual disks:"))
     for d in plan["disks"]:
         gain = _("about {rec} to reclaim", rec=core.human(d["reclaimable"])) if d.get("reclaimable") is not None \
-            else _("gain unknown: run wsldu from that distro to estimate it")
+            else _("gain unknown: the distro is stopped (`wsldu --estimate {name}` starts it to measure it)", name=d["name"]) \
+            if d.get("state") == "stopped" else _("gain unknown")
         print(f"  {core.human(d['size']):>10}  {d['name']:<30} {d['win']}\n{'':>14}{gain}")
     print("\n" + _("Method: {m}", m=plan["method"]))
     print(_("WSL will be stopped: every distro, terminal, editor session and container."))
@@ -277,6 +280,10 @@ def main(argv=None):
         return cmd_doctor(args)
     if args.compact:
         return cmd_compact(args)
+    if args.estimate:
+        ok, msg = core.estimate(_windows_or_exit(), args.estimate)
+        print(("" if ok else "wsldu: ") + msg)
+        sys.exit(0 if ok else 1)
     if args.install_task or args.uninstall_task:
         info = _windows_or_exit()
         ok, msg = (core.install_task if args.install_task else core.uninstall_task)(info)

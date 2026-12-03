@@ -163,7 +163,11 @@ wsldu --compact                 # demande confirmation dans une fenêtre PowerSh
 wsldu --compact --yes           # silencieux : aucune question, fenêtre cachée, notification Windows à la fin
 wsldu --compact --disk Ubuntu   # seulement certains disques (nom ou chemin .vhdx, répétable)
 wsldu --compact --dry-run       # montrer les disques, le gain estimé et ce qui sera arrêté ; ne rien changer
+wsldu --estimate Debian         # gain pour une autre distro ; la démarre si elle est arrêtée
 ```
+
+Le gain est estimé pour les distros en marche. Une distro arrêtée n'est démarrée que si tu le demandes. Le gain du disque de Docker
+Desktop est inconnu.
 
 Ce qui se passe :
 

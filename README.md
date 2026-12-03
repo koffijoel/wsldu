@@ -144,7 +144,11 @@ wsldu --compact             # asks for confirmation in an admin PowerShell windo
 wsldu --compact --yes       # silent: no question, hidden window, Windows notification at the end
 wsldu --compact --disk Ubuntu   # only some disks (name or .vhdx path, repeatable)
 wsldu --compact --dry-run   # show the disks, the estimated gain and what will stop; change nothing
+wsldu --estimate Debian     # gain for another distro; starts it if it is stopped
 ```
+
+The gain is estimated for the running distros. A stopped distro is started only when you ask for it. The gain of the Docker Desktop
+disk is unknown.
 
 What happens:
 

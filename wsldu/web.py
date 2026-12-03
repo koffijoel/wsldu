@@ -201,6 +201,11 @@ class State:
         if name == "cleanup/refresh":
             self.cleanup = None
             return dict(ok=True)
+        if name == "windows/estimate":                 # starts the distro: only when the user asked for it
+            if os.environ.get("WSLDU_DEMO_WINDOWS"):
+                return dict(ok=False, message="demo")
+            ok, msg = core.estimate(self.windows(), str(body.get("name")))
+            return dict(ok=ok, message=msg)
         if name == "windows/refresh":
             return dict(ok=True, windows=self.windows(refresh=True))
         if not self.busy.acquire(blocking=False):
