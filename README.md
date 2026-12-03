@@ -52,8 +52,9 @@ I did that by hand a few times, then wrote **wsldu** so that nobody has to again
 | **Virtual disks** | Every WSL and Docker Desktop `.vhdx`, its size on Windows, space used inside Linux, and **how much compaction will give back**. Compact in one click, interactively or silently. |
 | **AI plan** | An AI agent proposes what to delete, **you approve item by item**. |
 
-Everything runs locally. English and French built in, auto-detected,
-and [any language can be added](#translations) with a single JSON file.
+Everything runs locally. Twelve languages, auto-detected: English, French, Arabic, Bengali, Chinese, German, Hindi, Indonesian,
+Portuguese, Russian, Spanish and Urdu. The ten after French are machine translations that no native speaker has reviewed yet: corrections
+are welcome, and [any language can be added](#translations) with a single JSON file.
 
 <table><tr>
 <td><img src="docs/img/en-explorer.png" alt="Explorer"></td>
@@ -62,7 +63,7 @@ and [any language can be added](#translations) with a single JSON file.
 
 ## Install
 
-wsldu is a single file of about 100 KB. It only needs `python3`, which Ubuntu and Debian on WSL already have.
+wsldu is a single file of about 300 KB. It only needs `python3`, which Ubuntu and Debian on WSL already have.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/koffijoel/wsldu/main/install.sh | sh
@@ -92,9 +93,9 @@ wsldu --update          # download and install the latest release (sha256 checke
 wsldu --check-update    # just tell me
 ```
 
-wsldu checks GitHub at most once a day, in the background, and shows a one-line notice when a
-new version exists. The web UI also has a button that updates wsldu, restarts it and reloads the page
-(single-file install). Set `WSLDU_NO_UPDATE_CHECK=1` to disable it. Releases are produced
+When the terminal or web UI starts, wsldu first asks GitHub whether a new version exists (3 seconds at most) and offers to install it: a
+question in the terminal, a dialog in the browser. If you accept, wsldu updates itself and starts again. This works for the single-file install, and
+for a git checkout in the terminal; otherwise it shows the command to run. Set `WSLDU_NO_UPDATE_CHECK=1` to disable it. Releases are produced
 automatically by CI for every version merged into `main`.
 
 ## Usage
@@ -135,7 +136,7 @@ deletes it. Scans made with and without `sudo` are kept apart, because they do n
 The overview shows what can be given back to Windows, 30 days of history and what grew. The explorer has a map, a list and the
 biggest files. `Ctrl+K` searches pages and folders, `Ctrl+B` folds the menu. It also works on a phone-sized window.
 
-Options: `--port`, `--no-browser`, `--lang en|fr`. Stop it with the **Quit** button or `Ctrl+C`.
+Options: `--port`, `--no-browser`, `--lang CODE`. Stop it with the **Quit** button or `Ctrl+C`.
 
 ## Giving the space back to Windows
 
@@ -145,6 +146,7 @@ wsldu --compact --yes       # silent: no question, hidden window, Windows notifi
 wsldu --compact --disk Ubuntu   # only some disks (name or .vhdx path, repeatable)
 wsldu --compact --dry-run   # show the disks, the estimated gain and what will stop; change nothing
 wsldu --estimate Debian     # gain for another distro; starts it if it is stopped
+wsldu --alert 20            # Windows notification when less than 20 GB are free; --alert off removes it
 ```
 
 The gain is estimated for the running distros. A stopped distro is started only when you ask for it. The gain of the Docker Desktop
@@ -161,6 +163,12 @@ What happens:
 
 > **WSL is stopped during compaction**: every terminal, editor session and container. Save your
 > work first, and back up important data: the virtual disk files are modified.
+
+### Low disk space alert
+
+Off by default. `wsldu --alert 20`, or the Settings page, installs a Windows scheduled task (`wsldu-alert`, no administrator rights) that
+checks the drives of your virtual disks every 2 hours. Under the threshold, it shows a notification with the estimated gain, once a day at
+most, even when WSL is stopped. It only reads sizes and never compacts anything. `wsldu --alert off` removes the task and its files.
 
 ### Fully silent mode (no prompt at all)
 
@@ -302,10 +310,10 @@ not needed.
 
 | Variable | Effect |
 |---|---|
-| `WSLDU_LANG` | Force the language (`en`, `fr`). |
+| `WSLDU_LANG` | Force the language (`en`, `fr`, `es`, `zh`...; `wsldu --list-langs` lists them). |
 | `WSLDU_PROJECTS` | Project roots used to map Docker objects to folders, separated by `:`. Default: `project:projects:src:code:dev:work:repos:git:workspace`. |
 | `WSLDU_THREADS` | Maximum number of scan threads. |
-| `WSLDU_NO_UPDATE_CHECK=1` | Disable the daily update check. |
+| `WSLDU_NO_UPDATE_CHECK=1` | Do not look for updates. |
 | `WSLDU_TRASH_DAYS=30` | How long the trash keeps items (default 7; `0` disables the trash). |
 | `WSLDU_NO_HISTORY=1` | Do not record or read the scan history and the cached scans (same as `--no-history`). |
 

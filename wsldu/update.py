@@ -1,6 +1,7 @@
 """Update check and self-update from GitHub releases.
 
-The check is passive: at most once a day, in a background thread, cached in ~/.cache/wsldu/update.json.
+The terminal and web UIs check when they start (check_now: 3 s at most, not again within 5 minutes) and offer to update. The other
+commands only refresh a cache, ~/.cache/wsldu/update.json, in the background and at most once a day.
 It only asks api.github.com for the latest release of this project. Disable it with WSLDU_NO_UPDATE_CHECK=1.
 """
 import hashlib
@@ -16,11 +17,15 @@ import time
 import urllib.request
 import zipfile
 
-from . import __version__, core
+from . import __version__, core, settings
 from .i18n import _
 
 CACHE = os.path.join(core.HOME, ".cache", "wsldu", "update.json")
 DAY = 86400
+RECENT = 300                  # do not ask GitHub again within that time (60 requests per hour and address)
+WAIT = 3.0                    # seconds: never make the user wait longer when offline
+SKIP = "WSLDU_JUST_UPDATED"   # set when the new version is started by the update itself
+_fresh = {}                   # result of this run, for root, who writes no cache
 replaced = False             # True once self_update() has replaced the running file
 
 
@@ -47,10 +52,13 @@ def latest_release(timeout=10):
 
 
 def enabled():
-    return not os.environ.get("WSLDU_NO_UPDATE_CHECK") and not os.environ.get("CI")
+    return not os.environ.get("WSLDU_NO_UPDATE_CHECK") and not os.environ.get("CI") \
+        and settings.get("update_check", True, broken=False) is not False
 
 
 def cached():
+    if _fresh:
+        return dict(_fresh)
     try:
         with open(CACHE, encoding="utf-8") as f:
             return json.load(f)
@@ -64,6 +72,7 @@ def _refresh():
         data = dict(checked=time.time(), latest=rel["version"], url=rel["url"])
     except Exception:  # noqa: BLE001 - offline, rate-limited... try again tomorrow
         data = dict(cached(), checked=time.time())
+    _fresh.update(data)
     if core.IS_ROOT:
         return data                       # never leave root-owned files in the user's home
     try:
@@ -73,6 +82,57 @@ def _refresh():
     except OSError:
         pass
     return data
+
+
+_check = None                 # the thread of check_now
+
+
+def start_check():
+    """Ask GitHub now, in the background. Does nothing when disabled or done a moment ago."""
+    global _check
+    if enabled() and _check is None and not os.environ.pop(SKIP, "") and time.time() - cached().get("checked", 0) > RECENT:
+        _check = threading.Thread(target=_refresh, daemon=True)
+        _check.start()
+
+
+def check_now():
+    """The newer version to offer at start, or None."""
+    start_check()
+    if _check is not None:
+        _check.join(WAIT)
+    return notice()
+
+
+def restart_argv():
+    """Same command, new version."""
+    kind, where = install_kind()
+    if kind == "pyz":
+        return [sys.executable, where, *sys.argv[1:]]
+    if os.path.basename(sys.argv[0]) == "__main__.py":
+        return [sys.executable, "-m", "wsldu", *sys.argv[1:]]
+    return [sys.executable, *sys.argv]
+
+
+def offer():
+    """Terminal: look for an update before anything else and ask. Restarts wsldu after an update."""
+    skip = os.environ.get(SKIP)
+    latest = check_now()
+    if not latest or skip or not (sys.stdin.isatty() and sys.stdout.isatty()):
+        return
+    if install_kind()[0] == "pip":
+        print(notice_text(latest).replace("wsldu --update", "pipx upgrade wsldu"))
+        input(_("Press Enter to continue... "))
+        return
+    ask = _("wsldu {new} is available (you have {cur}).", new=latest, cur=__version__) + " " + _("Update now? (y/N)") + " "
+    if input(ask).strip().lower() not in _("y|yes").split("|"):
+        return
+    ok, msg = self_update()
+    print(msg, flush=True)
+    if not ok:
+        input(_("Press Enter to continue... "))
+        return
+    cmd = restart_argv()
+    os.execve(cmd[0], cmd, dict(os.environ, **{SKIP: "1"}))
 
 
 def notice():

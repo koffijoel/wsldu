@@ -27,6 +27,8 @@ TOP_FILES = 300
 SLOW_RATE = 30000           # files/s below which the scan is I/O bound -> add threads
 FAST_RATE = 70000           # files/s above which extra threads only add GIL contention -> park one
 TASK_NAME = "wsldu-compact"
+ALERT_TASK = "wsldu-alert"
+ALERT_HOURS = 2
 
 # Directories that can always be regenerated (dependencies, caches, build output).
 REGEN_NAMES = {
@@ -842,11 +844,12 @@ if (Test-Path -LiteralPath $installed) {
   hyperv = [bool](Get-Command Optimize-VHD -ErrorAction SilentlyContinue)
   task = [bool]$task
   task_version = $taskVersion
+  alert = [bool](Get-ScheduledTask -TaskName '%%ALERT%%' -ErrorAction SilentlyContinue)
   docker_running = [bool](Get-Process 'Docker Desktop', 'com.docker.backend', 'com.docker.build' -ErrorAction SilentlyContinue)
   windows = "$($cv.EditionID) $($cv.DisplayVersion) (10.0.$($cv.CurrentBuild).$($cv.UBR))"
   default = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss').DefaultDistribution
 } | ConvertTo-Json -Depth 4 -Compress
-""".replace("%%TASK%%", TASK_NAME)
+""".replace("%%TASK%%", TASK_NAME).replace("%%ALERT%%", ALERT_TASK)
 
 
 def powershell(script, timeout=60):
@@ -987,6 +990,7 @@ def windows_info():
     lad = info.get("localappdata")
     info.update(disks=res, error="", localappdata_lin=_linux_path(lad) if lad else None)
     info["last"] = last_compaction(info["localappdata_lin"])
+    info["alert_gb"] = refresh_alert(info) if info.get("alert") else 0
     info["task_outdated"] = bool(info.get("task")) and info.get("task_version") != __version__
     return info
 
@@ -1142,6 +1146,53 @@ Remove-Item -LiteralPath (Join-Path $env:ProgramData 'wsldu') -Recurse -Force
 exit 0
 """
 
+ALERT_PS1 = r"""# wsldu-version: %%VERSION%%
+# wsldu - notification when a Windows drive that holds WSL disks is almost full. https://github.com/%%REPO%%
+# Started by the scheduled task wsldu-alert, as the normal user. It only reads sizes: it never compacts or deletes anything.
+param([switch]$Test, [switch]$Print)    # -Test: notify even when there is enough space. -Print: show the text, no notification.
+$ErrorActionPreference = 'Stop'
+$M = @{
+%%MESSAGES%%
+}
+function T([string]$s) { if ($M.ContainsKey($s) -and $M[$s]) { $M[$s] } else { $s } }
+$dir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$c = Get-Content -LiteralPath (Join-Path $dir 'alert.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+[long]$gain = 0; $drives = @()
+foreach ($d in $c.disks) {
+  if (-not (Test-Path -LiteralPath $d.path)) { continue }
+  $drives += [IO.Path]::GetPathRoot($d.path)
+  if ($null -ne $d.used) { $gain += [Math]::Max([long]0, [long]((Get-Item -LiteralPath $d.path).Length - $d.used)) }
+}
+$low = $null
+foreach ($r in ($drives | Select-Object -Unique)) {
+  $i = New-Object IO.DriveInfo $r
+  if (($Test -or $i.AvailableFreeSpace -lt $c.min_gb * 1GB) -and (-not $low -or $i.AvailableFreeSpace -lt $low.AvailableFreeSpace)) { $low = $i }
+}
+$seen = Join-Path $dir 'alert-last.txt'
+$today = (Get-Date).ToString('yyyy-MM-dd')
+if (-not $low) { Remove-Item -LiteralPath $seen -ErrorAction SilentlyContinue; exit 0 }
+if (-not $Test -and -not $Print -and (Test-Path -LiteralPath $seen) -and (Get-Content -LiteralPath $seen) -eq $today) { exit 0 }   # once a day
+$msg = (T '{0} has only {1:N1} GB left.') -f $low.Name.TrimEnd('\'), ($low.AvailableFreeSpace / 1GB)
+if ($gain -ge 1GB) { $msg += ' ' + ((T 'wsldu --compact could give back about {0:N0} GB.') -f ($gain / 1GB)) }
+if ($Print) { [Console]::OutputEncoding = [Text.Encoding]::UTF8; Write-Output $msg; exit 0 }
+if (-not $Test) { Set-Content -LiteralPath $seen -Value $today }
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$n = New-Object System.Windows.Forms.NotifyIcon
+$n.Icon = [System.Drawing.SystemIcons]::Warning; $n.Visible = $true
+$n.ShowBalloonTip(10000, 'wsldu', $msg, 'Warning'); Start-Sleep -Seconds 10; $n.Dispose()
+"""
+
+# conhost --headless: no window flashes every two hours. No administrator right: the task belongs to the user.
+ALERT_TASK_PS1 = r"""$ErrorActionPreference = 'Stop'
+$arg = '--headless powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + %%SCRIPT%% + '"'
+$action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument $arg
+$trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(5) -RepetitionInterval (New-TimeSpan -Hours %%HOURS%%)
+$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
+  -ExecutionTimeLimit (New-TimeSpan -Minutes 5) -MultipleInstances IgnoreNew
+$principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
+$task = New-ScheduledTask -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Description 'wsldu: low disk space alert'
+"""
+
 REPO = os.environ.get("WSLDU_REPO", "koffijoel/wsldu")
 
 
@@ -1274,6 +1325,67 @@ def uninstall_task(info):
     _lin, script = write_script(info, "uninstall-task.ps1", UNINSTALL_TASK_PS1)
     rc = _start_elevated(script, "", hidden=True, wait=True)
     return (rc == 0), (_("Scheduled task removed.") if rc == 0 else _("Removal failed or was refused (UAC)."))
+
+# ---------------------------------------------------------------- low disk space alert (Windows scheduled task, off by default)
+
+
+def _alert_file(info):
+    return os.path.join(_work_dir(info)[0], "alert.json")
+
+
+def _write_alert(info, min_gb):
+    """Threshold and last known space used in each distro: Windows can then estimate the gain while WSL is stopped."""
+    old = {}
+    try:
+        with open(_alert_file(info), encoding="utf-8") as f:
+            old = {d["path"]: d.get("used") for d in json.load(f)["disks"]}
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    disks = [dict(path=d["win"], used=d["used"] if d.get("used") is not None else old.get(d["win"])) for d in info["disks"]]
+    with open(_alert_file(info), "w", encoding="utf-8") as f:
+        json.dump(dict(min_gb=min_gb, disks=disks), f)
+
+
+def refresh_alert(info):
+    """Keep the estimates of an installed alert up to date. Returns its threshold in GB (0: unreadable)."""
+    try:
+        with open(_alert_file(info), encoding="utf-8") as f:
+            min_gb = int(json.load(f)["min_gb"])
+        _write_alert(info, min_gb)
+        return min_gb
+    except (OSError, ValueError, KeyError, TypeError):
+        return 0
+
+
+def set_alert(info, min_gb):
+    """Install the alert (min_gb > 0) or remove every trace of it (0). Returns (ok, message)."""
+    if not 0 <= min_gb <= 10000:
+        return False, _("The threshold is a number of GB, or off.")
+    if not min_gb:
+        rc, out = powershell(f"Unregister-ScheduledTask -TaskName '{ALERT_TASK}' -Confirm:$false -ErrorAction SilentlyContinue; "
+                             f"if (Get-ScheduledTask -TaskName '{ALERT_TASK}' -ErrorAction SilentlyContinue) {{ exit 1 }}; exit 0")
+        if rc:
+            return False, out or _("The alert could not be removed.")
+        for name in ("alert.json", "alert.ps1", "alert-last.txt"):
+            try:
+                os.unlink(os.path.join(_work_dir(info)[0], name))
+            except FileNotFoundError:
+                pass
+        return True, _("Low disk space alert removed.")
+    _write_alert(info, min_gb)
+    _lin, script = write_script(info, "alert.ps1", ALERT_PS1)
+    rc, out = powershell(ALERT_TASK_PS1.replace("%%SCRIPT%%", _ps_quote(script)).replace("%%HOURS%%", str(ALERT_HOURS))
+                         + f"Register-ScheduledTask -TaskName '{ALERT_TASK}' -InputObject $task -Force | Out-Null\nexit 0\n")
+    if rc:
+        return False, _("The alert could not be installed.") + (" " + out if out else "")
+    return True, _("Alert installed: a Windows notification, once a day at most, when less than {n} GB are free.", n=min_gb)
+
+
+def test_alert(info):
+    """Show the notification now, on an installed alert."""
+    script = _work_dir(info)[1] + "\\alert.ps1"
+    rc, out = powershell(f"& {_ps_quote(script)} -Test")
+    return rc == 0, out or _("Notification sent.")
 
 # ---------------------------------------------------------------- report
 
