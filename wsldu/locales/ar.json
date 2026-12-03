@@ -585,5 +585,6 @@
   "Dark": "داكن",
   "Same as the system": "مثل النظام",
   "Light, dark, or the choice of the system": "فاتح أو داكن أو حسب النظام",
-  "Installed with Scoop: run `scoop update wsldu` in Windows.": "تم التثبيت عبر Scoop: شغّل `scoop update wsldu` في Windows."
+  "Installed with Scoop: run `scoop update wsldu` in Windows.": "تم التثبيت عبر Scoop: شغّل `scoop update wsldu` في Windows.",
+  "MCP server for AI agents on stdin/stdout: it reads and proposes a plan, never deletes": "خادم MCP لوكلاء الذكاء الاصطناعي عبر stdin/stdout: يقرأ ويقترح خطة ولا يحذف أبدا"
 }

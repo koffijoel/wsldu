@@ -585,5 +585,6 @@
   "Dark": "Gelap",
   "Same as the system": "Ikuti sistem",
   "Light, dark, or the choice of the system": "Terang, gelap, atau mengikuti sistem",
-  "Installed with Scoop: run `scoop update wsldu` in Windows.": "Dipasang dengan Scoop: jalankan `scoop update wsldu` di Windows."
+  "Installed with Scoop: run `scoop update wsldu` in Windows.": "Dipasang dengan Scoop: jalankan `scoop update wsldu` di Windows.",
+  "MCP server for AI agents on stdin/stdout: it reads and proposes a plan, never deletes": "server MCP untuk agen AI lewat stdin/stdout: membaca dan mengusulkan rencana, tidak pernah menghapus"
 }

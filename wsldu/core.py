@@ -1394,6 +1394,10 @@ def scan_summary(path, top=50):
     """Folder sizes, biggest files and regenerable folders, for --report --scan (agents use this)."""
     sc = Scanner(path)
     sc.run()
+    return summary_of(sc, top)
+
+
+def summary_of(sc, top=50):
     now = time.time()
 
     def dirs(node, depth):

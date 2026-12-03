@@ -578,6 +578,83 @@ class RulesTest(unittest.TestCase):
         self.assertTrue(os.path.exists(self.modules))
 
 
+class McpTest(unittest.TestCase):
+    def setUp(self):
+        from wsldu import mcp
+        self.m, self.out = mcp, []
+        self.srv = mcp.Server(lambda line: self.out.append(json.loads(line)))
+        self.tmp = tempfile.mkdtemp()
+        make_tree(self.tmp)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def ask(self, method, **params):
+        self.srv.handle(dict(jsonrpc="2.0", id=1, method=method, params=params))
+        return self.out.pop()
+
+    def tool(self, name, **args):
+        return self.ask("tools/call", name=name, arguments=args)["result"]
+
+    def test_legacy_clients(self):
+        r = self.ask("initialize", protocolVersion="2025-06-18", capabilities={}, clientInfo=dict(name="x", version="1"))["result"]
+        self.assertEqual((r["protocolVersion"], r["serverInfo"]["name"]), ("2025-06-18", "wsldu"))
+        self.assertEqual(self.ask("initialize", protocolVersion="1999-01-01")["result"]["protocolVersion"], self.m.LEGACY[0])
+        self.srv.handle(dict(jsonrpc="2.0", method="notifications/initialized"))
+        self.assertEqual(self.out, [])                                         # no answer to a notification
+        self.assertEqual(self.ask("ping")["result"], {})
+        self.assertNotIn("resultType", self.ask("tools/list")["result"])
+
+    def test_modern_clients(self):
+        meta = {self.m.META + "protocolVersion": self.m.MODERN, self.m.META + "clientCapabilities": {}}
+        r = self.ask("server/discover", _meta=meta)["result"]
+        self.assertEqual((r["supportedVersions"], r["resultType"]), ([self.m.MODERN], "complete"))
+        r = self.ask("tools/list", _meta=meta)["result"]
+        self.assertTrue(r["ttlMs"] and r["cacheScope"] and r["resultType"])
+        bad = self.ask("tools/list", _meta={self.m.META + "protocolVersion": "2031-01-01"})["error"]
+        self.assertEqual((bad["code"], bad["data"]["supported"]), (-32022, [self.m.MODERN]))
+
+    def test_errors(self):
+        self.assertEqual(self.ask("nope")["error"]["code"], -32601)
+        self.assertEqual(self.ask("tools/call", name="delete_path", arguments={})["error"]["code"], -32602)
+        self.srv.handle([1])
+        self.assertEqual(self.out.pop()["error"]["code"], -32600)
+        self.assertTrue(self.tool("scan_folder", path="/does/not/exist")["isError"])
+
+    def test_read_and_propose_only(self):
+        from unittest import mock
+        self.assertEqual(sorted(self.m.TOOLS), ["disk_overview", "propose_plan", "scan_folder", "what_grew"])
+        target = os.path.join(self.tmp, "proj/node_modules")
+        r = self.tool("scan_folder", path=self.tmp, fresh=True)
+        self.assertIn(target, [x["path"] for x in r["structuredContent"]["regenerable"]])
+        self.assertEqual(json.loads(r["content"][0]["text"]), r["structuredContent"])
+        self.assertIn("items", self.tool("what_grew", path=self.tmp)["structuredContent"])
+        self.assertTrue(self.tool("what_grew", path=self.tmp, since="monday")["isError"])
+        with mock.patch.object(core, "HOME", self.tmp), mock.patch.object(core, "delete_path") as rm, mock.patch.object(core, "compact") as co:
+            self.assertTrue(self.tool("propose_plan", items=[])["isError"])
+            r = self.tool("propose_plan", summary="s", items=[dict(type="path", path=target, reason="old", evil="x"),
+                                                              dict(type="path", path="/usr", reason="?")])["structuredContent"]
+            with open(r["plan"]) as f:
+                saved = json.load(f)
+        rm.assert_not_called()
+        co.assert_not_called()
+        self.assertEqual([i["ok"] for i in r["items"]], [True, False])
+        self.assertEqual(saved["items"][0], dict(type="path", path=target, reason="old"))
+        self.assertTrue(os.path.exists(target))
+
+    def test_stdio(self):
+        """The real process: one JSON message per line on stdout, nothing else, and it stops when stdin closes."""
+        import subprocess
+        lines = [dict(id=1, method="initialize", params=dict(protocolVersion="2025-11-25")), dict(method="notifications/initialized"),
+                 dict(id=2, method="tools/call", params=dict(name="scan_folder", arguments=dict(path=self.tmp, fresh=True)))]
+        data = "\n".join(json.dumps(dict(jsonrpc="2.0", **x)) for x in lines) + "\nnot json\n"
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "bin", "wsldu"), "--mcp"], input=data, capture_output=True, text=True, timeout=60)
+        got = {m["id"]: m for m in map(json.loads, r.stdout.splitlines())}
+        self.assertEqual(set(got), {1, 2, None})
+        self.assertFalse(got[2]["result"]["isError"])
+        self.assertEqual(r.returncode, 0)
+
+
 class CacheTest(unittest.TestCase):
     def setUp(self):
         from wsldu import cache

@@ -585,5 +585,6 @@
   "Dark": "गहरी",
   "Same as the system": "सिस्टम के अनुसार",
   "Light, dark, or the choice of the system": "हल्की, गहरी या सिस्टम के अनुसार",
-  "Installed with Scoop: run `scoop update wsldu` in Windows.": "Scoop से इंस्टॉल किया गया: Windows में `scoop update wsldu` चलाएँ।"
+  "Installed with Scoop: run `scoop update wsldu` in Windows.": "Scoop से इंस्टॉल किया गया: Windows में `scoop update wsldu` चलाएँ।",
+  "MCP server for AI agents on stdin/stdout: it reads and proposes a plan, never deletes": "AI एजेंटों के लिए stdin/stdout पर MCP सर्वर: पढ़ता है और प्लान सुझाता है, कभी नहीं हटाता"
 }

@@ -3,6 +3,12 @@
 All notable changes to wsldu. Versions follow [semver](https://semver.org); every version bump
 merged into `main` is released automatically (see `.github/workflows/release.yml`).
 
+## [1.14.0] - 2026-12-03
+
+- New: MCP server for AI agents, `wsldu --mcp`. Four tools: disk overview, scan a folder, what grew, propose a plan. None can delete, apply a
+  plan or compact: the user reviews the plan ([#11](https://github.com/koffijoel/wsldu/issues/11)).
+- `wsldu C:\folder` works from a Windows terminal.
+
 ## [1.13.0] - 2026-12-03
 
 - New: installation from Windows with Scoop. A small launcher runs wsldu inside the default WSL distribution, nothing is installed in Linux.
