@@ -1102,8 +1102,12 @@ def compact(info, paths=None, silent=False):
         args += " -Yes"
     rc = _start_elevated(win, args, hidden=silent)
     if rc:
-        return False, _("Launch refused (UAC). Run it by hand in an Administrator PowerShell:") + \
-            f'\n  powershell -ExecutionPolicy Bypass -File "{win}"'
+        # Same disks as requested (without -Paths the script takes every disk), but never -Yes:
+        # a command pasted by hand must ask for confirmation.
+        cmd = f"powershell -ExecutionPolicy Bypass -File {_ps_quote(win)} -Lang {i18n.LANG} -Log {_ps_quote(log)}"
+        if paths:
+            cmd += " -Paths " + _ps_quote("|".join(d["win"] for d in disks))
+        return False, _("Launch refused (UAC). Run it by hand in an Administrator PowerShell:") + "\n  " + cmd
     if silent:
         return True, _("Silent compaction started: accept the UAC prompt. WSL will stop in a few seconds; "
                        "a Windows notification will show the result.")
