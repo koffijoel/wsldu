@@ -9,8 +9,8 @@ an issue: comment there to discuss it or to take it. Newcomers can start with th
 More feedback before and after compaction, results across Windows setups, and easier diagnostics.
 
 - [ ] [#1](https://github.com/koffijoel/wsldu/issues/1) **Compaction compatibility matrix**: results by Windows edition, with and without Docker Desktop
-- [ ] [#2](https://github.com/koffijoel/wsldu/issues/2) **Add `wsldu --doctor`**: checks the setup, output to paste in an issue
-- [ ] [#3](https://github.com/koffijoel/wsldu/issues/3) **Add `--compact --dry-run`**: shows disks, estimated gain and what will stop
+- [x] [#2](https://github.com/koffijoel/wsldu/issues/2) **Add `wsldu --doctor`**: checks the setup, output to paste in an issue
+- [x] [#3](https://github.com/koffijoel/wsldu/issues/3) **Add `--compact --dry-run`**: shows disks, estimated gain and what will stop
 - [x] [#4](https://github.com/koffijoel/wsldu/issues/4) **Close user locale files after reading them**: small resource leak
 
 ## 1.5 - Everyday use

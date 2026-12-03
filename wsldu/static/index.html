@@ -555,7 +555,7 @@ async function viewDisks() {
     <div class="note">${Object.values(drives).map((d) => esc(t("{drive}\\ free: {free} / {total}", { drive: d.drive, free: human(d.drive_free), total: human(d.drive_total) }))).join(" · ")}
       ${last ? " · " + esc(t("Last compaction: {date} ({rec} reclaimed)", { date: String(last.date || "?").slice(0, 16).replace("T", " "), rec: human(last.reclaimed) })) : ""}
       · ${esc(t("Method: {m} · silent task: {t}", { m: w.hyperv ? "Optimize-VHD" : "diskpart", t: task }))}</div>
-    <div class="warnbox">${esc(t("Compaction stops WSL (all terminals, editors and containers, and this page). Save your work first. Run wsldu again afterwards."))}</div>
+    <div class="warnbox">${esc(t("Compaction stops WSL (all terminals, editors and containers, and this page). Save your work first. Run wsldu again afterwards."))} ${esc(t("Back up important data first: the virtual disk files are modified."))}</div>
     <div class="actions">
       <button class="btn primary" id="c-int">${esc(t("Compact (confirm in PowerShell)"))}</button>
       <button class="btn" id="c-sil">${esc(t("Compact silently"))}</button>

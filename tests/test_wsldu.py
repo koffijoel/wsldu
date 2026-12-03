@@ -157,6 +157,76 @@ class CompactTest(unittest.TestCase):
         self.assertNotIn("-Paths", self.refused())
 
 
+class DryRunTest(unittest.TestCase):
+    INFO = dict(disks=[dict(name="A", win=r"C:\a.vhdx", size=10 << 30, reclaimable=4 << 30),
+                       dict(name="B", win=r"C:\b.vhdx", size=5 << 30, reclaimable=None)],
+                error="", hyperv=False, docker_running=True, task=True, task_outdated=False)
+
+    def test_prompts_and_selection(self):
+        self.assertEqual(core.compact_plan(self.INFO)["prompt"], "uac+confirm")
+        self.assertEqual(core.compact_plan(self.INFO, silent=True)["prompt"], "none")
+        plan = core.compact_plan(self.INFO, paths=["B"], silent=True)      # the task takes every disk
+        self.assertEqual(plan["prompt"], "uac")
+        self.assertEqual([d["name"] for d in plan["disks"]], ["B"])
+        self.assertEqual(core.compact_plan(dict(self.INFO, task_outdated=True), silent=True)["prompt"], "uac")
+
+    def test_dry_run_changes_nothing(self):
+        import contextlib
+        import io
+        from unittest import mock
+        from wsldu import cli
+        out = io.StringIO()
+        with mock.patch.object(core, "is_wsl", return_value=True), \
+             mock.patch.object(core, "windows_info", return_value=self.INFO), \
+             mock.patch.object(core, "compact") as compact, mock.patch.object(core, "fstrim") as fstrim, \
+             mock.patch.object(core, "_work_dir") as work, mock.patch.object(core.subprocess, "run") as run, \
+             contextlib.redirect_stdout(out):
+            cli.main(["--lang", "en", "--compact", "--yes", "--dry-run", "--disk", "A"])
+        for m in (compact, fstrim, work, run):
+            m.assert_not_called()
+        self.assertIn("4.0 GB", out.getvalue())
+        self.assertNotIn("b.vhdx", out.getvalue())
+
+    def test_dry_run_needs_compact(self):
+        import contextlib
+        import io
+        from wsldu import cli
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as ex:
+            cli.main(["--lang", "en", "--dry-run"])
+        self.assertEqual(ex.exception.code, 2)
+
+
+class DoctorTest(unittest.TestCase):
+    def setUp(self):
+        i18n.set_lang("en")
+
+    def test_mask(self):
+        from wsldu import doctor
+        info = dict(userprofile=r"C:\Users\Jane Doe", user=r"PC\jane")
+        text = doctor.mask(r"C:\Users\Jane Doe\AppData /mnt/c/Users/Jane Doe/x /home/bob/y for jane", info)
+        for name in ("Jane", "Doe", "bob", "jane"):
+            self.assertNotIn(name, text)
+        self.assertIn("AppData", text)
+
+    def test_interop_error(self):
+        import contextlib
+        import io
+        from unittest import mock
+        from wsldu import cli, doctor
+        out = io.StringIO()
+        with mock.patch.object(core, "is_wsl", return_value=True), \
+             mock.patch.object(core, "windows_info", return_value=dict(error="Exec format error", disks=[])), \
+             mock.patch.object(doctor, "_wsl_version", return_value=None), \
+             mock.patch.object(doctor, "_root", return_value=("ok", "", "")), \
+             mock.patch.object(doctor, "_docker", return_value=("ok", "", "")), \
+             contextlib.redirect_stdout(out), self.assertRaises(SystemExit) as ex:
+            cli.main(["--lang", "en", "--doctor", "--json"])
+        self.assertEqual(ex.exception.code, 1)
+        found = {c["id"]: c for c in json.loads(out.getvalue())}
+        self.assertEqual(found["interop"]["status"], "error")
+        self.assertTrue(found["interop"]["hint"])
+
+
 class ScannerTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()

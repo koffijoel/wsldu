@@ -778,6 +778,7 @@ $ErrorActionPreference = 'SilentlyContinue'
 $task = Get-ScheduledTask -TaskName '%%TASK%%' -ErrorAction SilentlyContinue
 $installed = Join-Path $env:ProgramData 'wsldu\compact.ps1'
 $taskVersion = ''
+$cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
 if (Test-Path -LiteralPath $installed) {
   $m = Select-String -LiteralPath $installed -Pattern '^# wsldu-version: (.+)$' | Select-Object -First 1
   if ($m) { $taskVersion = $m.Matches[0].Groups[1].Value.Trim() }
@@ -790,6 +791,8 @@ if (Test-Path -LiteralPath $installed) {
   hyperv = [bool](Get-Command Optimize-VHD -ErrorAction SilentlyContinue)
   task = [bool]$task
   task_version = $taskVersion
+  docker_running = [bool](Get-Process 'Docker Desktop', 'com.docker.backend', 'com.docker.build' -ErrorAction SilentlyContinue)
+  windows = "$($cv.EditionID) $($cv.DisplayVersion) (10.0.$($cv.CurrentBuild).$($cv.UBR))"
   default = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss').DefaultDistribution
 } | ConvertTo-Json -Depth 4 -Compress
 """.replace("%%TASK%%", TASK_NAME)
@@ -930,12 +933,13 @@ foreach ($p in $targets) { Write-Host ('  {0,8:N1} GB  {1}' -f ((Get-Item -Liter
 # Docker Desktop keeps its disk open: close it during the operation, restart it afterwards.
 $dockerExe = $null
 $dockerProcs = Get-Process 'Docker Desktop', 'com.docker.backend', 'com.docker.build' -ErrorAction SilentlyContinue
-if ($dockerProcs -and ($targets | Where-Object { $_ -match '\\Docker\\' })) {
+if ($dockerProcs) {
   $dockerExe = ($dockerProcs | Where-Object { $_.ProcessName -eq 'Docker Desktop' } | Select-Object -First 1).Path
 }
 Write-Host ''
 Write-Host (T 'WARNING: every WSL session (terminals, editors, Docker containers...) will be stopped.') -ForegroundColor Yellow
 if ($dockerProcs) { Write-Host (T 'Docker Desktop will be closed and restarted.') -ForegroundColor Yellow }
+Write-Host (T 'Back up important data first: the virtual disk files are modified.') -ForegroundColor Yellow
 if (-not $Yes) {
   $answer = Read-Host (T 'Type Y then Enter to continue')
   if ($answer -notmatch ('^(' + (T 'y|yes') + ')$')) { Write-Host (T 'Cancelled.'); Stop-Transcript | Out-Null; exit 3 }
@@ -1076,6 +1080,26 @@ def _start_elevated(win_script, args, hidden=False, wait=False):
     return rc
 
 
+def compact_method(info):
+    return "Optimize-VHD" if info.get("hyperv") else "diskpart"
+
+
+def select_disks(info, names=None):
+    """Disks whose name or Windows path is in names (every disk when names is empty)."""
+    return [d for d in info.get("disks", []) if not names or d["win"] in names or d["name"] in names]
+
+
+def _task_usable(info, paths, silent):
+    """The scheduled task takes every disk: it is never used for a selection."""
+    return bool(silent and info.get("task") and not paths and not info.get("task_outdated"))
+
+
+def compact_plan(info, paths=None, silent=False):
+    """What compact() would do with the same arguments. Reads `info` only: nothing is run, written or stopped."""
+    return dict(disks=select_disks(info, paths), method=compact_method(info), docker=bool(info.get("docker_running")),
+                prompt="none" if _task_usable(info, paths, silent) else "uac" if silent else "uac+confirm")
+
+
 def compact(info, paths=None, silent=False):
     """Launch the compaction on the Windows side. Returns (ok, message).
 
@@ -1084,12 +1108,12 @@ def compact(info, paths=None, silent=False):
     - otherwise: UAC prompt then a PowerShell window that asks for confirmation.
     WSL is shut down by the script, so this process will be killed shortly after.
     """
-    disks = [d for d in info.get("disks", []) if not paths or d["win"] in paths or d["name"] in paths]
+    disks = select_disks(info, paths)
     if not disks:
         return False, _("No virtual disk found.")
     fstrim()
     log = _work_dir(info)[1] + "\\last-compact.json"
-    if silent and info.get("task") and not paths and not info.get("task_outdated"):
+    if _task_usable(info, paths, silent):
         rc, out = _capture(shlex.join([win_exe("schtasks.exe") or "schtasks.exe", "/run", "/tn", TASK_NAME]), 60)
         if rc == 0:
             return True, _("Silent compaction started (scheduled task). WSL will stop in a few seconds; "

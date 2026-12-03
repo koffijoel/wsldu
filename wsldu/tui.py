@@ -501,6 +501,7 @@ class App:
             "  " + _("   s: same thing silently (UAC only, hidden window, Windows notification at the end)."),
             "  " + _("   i: install a scheduled task once → silent compaction without any prompt afterwards."),
             "  " + _("Outside the UI: wsldu --compact [--yes]"),
+            "  " + _("Back up important data first: the virtual disk files are modified."),
         ]
         for t in text:
             y += 1
