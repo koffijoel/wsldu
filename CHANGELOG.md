@@ -3,6 +3,15 @@
 All notable changes to wsldu. Versions follow [semver](https://semver.org); every version bump
 merged into `main` is released automatically (see `.github/workflows/release.yml`).
 
+## [1.3.2] - 2026-12-03
+
+First release made of outside contributions, thank you both!
+
+- Fixed: user locale files are now closed after reading
+  ([#15](https://github.com/koffijoel/wsldu/pull/15) by @Terru03, fixes #4).
+- Fixed: a malformed `_meta` in a user locale file no longer breaks language selection; the shipped
+  name or the language code is used instead ([#16](https://github.com/koffijoel/wsldu/pull/16) by @arin30).
+
 ## [1.3.1] - 2026-12-02
 
 - Fixed: `wsldu --web` (and the `w` key) opened a Windows File Explorer window instead of the browser.
