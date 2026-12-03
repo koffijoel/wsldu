@@ -5,7 +5,7 @@ import os
 import threading
 import time
 
-from . import cache, core, history, trash
+from . import cache, core, history, rules, trash
 from .core import human, fmt_project, Node
 from .i18n import _
 
@@ -27,6 +27,7 @@ class App:
         self.scr = scr
         self.scanner = cache.start(root)
         self.base = None            # time of the snapshot to compare with (None: the last one)
+        self.regen_cache = (None, 0, [])
         self.bin = None             # (time, trash items)
         self.grew = (None, None)    # (key, result) of the last comparison
         trash.purge_expired_async()
@@ -331,12 +332,20 @@ class App:
             self.delete_or_batch(path)
 
     # ---- tab 3: regenerable folders
+    def regen_rows(self):
+        """Without the never-suggest list. Kept for 2 s: the screen is drawn 4 times per second."""
+        key, now = (id(self.scanner), len(self.scanner.regen)), time.time()
+        if self.regen_cache[0] != key or now - self.regen_cache[1] > 2:
+            shield = rules.Never()
+            self.regen_cache = (key, now, [n for n in self.scanner.regen if not shield.problem(n.path())])
+        return self.regen_cache[2]
+
     def draw_regen(self):
         sc = self.scanner
         if not sc.done:
             self.put(3, 2, _("Available once the scan is finished…"))
             return
-        rows = sc.regen
+        rows = self.regen_rows()
         _h, w = self.scr.getmaxyx()
         self.header(2, " " + _("Regenerable folders (node_modules, .venv, target, __pycache__…): {n} · {size}",
                                n=len(rows), size=human(sum(r.size for r in rows))))
@@ -351,7 +360,7 @@ class App:
         self.page = self.draw_list(3, rows, render)
 
     def key_regen(self, k):
-        rows = self.scanner.regen
+        rows = self.regen_rows()
         self.list_nav(k, len(rows), self.page)
         if not rows:
             return

@@ -33,6 +33,7 @@ def build_parser():
     mode.add_argument("--web", action="store_true", help=_("start the local web UI"))
     mode.add_argument("--report", action="store_true", help=_("print a report and exit"))
     mode.add_argument("--diff", action="store_true", help=_("scan, then show what grew since an earlier scan"))
+    mode.add_argument("--rules", action="store_true", help=_("scan, show what your cleanup rules find and write a plan to review"))
     mode.add_argument("--trash", action="store_true", help=_("list what is in the trash"))
     mode.add_argument("--restore", metavar="ID", help=_("put a trash item back where it was"))
     mode.add_argument("--empty-trash", action="store_true", help=_("delete for good everything in the trash (asks first)"))
@@ -153,6 +154,25 @@ def cmd_diff(args, root, since):
         sys.exit(1)
 
 
+def cmd_rules(root):
+    from . import rules
+    try:
+        rules.rules()
+        print(_("Scanning {path}…", path=root), file=sys.stderr, flush=True)
+        sc = core.Scanner(root)
+        sc.run()
+        found = rules.find(sc)
+    except ValueError as ex:
+        sys.exit("wsldu: " + str(ex))
+    for rule, its in found:
+        print(f"  {core.human(sum(i['size'] for i in its)):>10}  {len(its):>4}  {rules.why(rule)}  [{rule['match']}]")
+    path = rules.write_plan(found)
+    if path:
+        print("\n" + _("Nothing was deleted. Plan to review: wsldu --apply {path}", path=path))
+    else:
+        print(_("No rule matches anything."))
+
+
 def cmd_trash(args):
     from . import trash
     if args.restore:
@@ -268,6 +288,8 @@ def main(argv=None):
         sys.exit("wsldu: " + _("{path} is not a folder", path=root))
     if args.diff:
         return cmd_diff(args, root, since)
+    if args.rules:
+        return cmd_rules(root)
     if args.web:
         from . import web
         if args.plan:

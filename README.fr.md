@@ -252,6 +252,29 @@ les autres agents, indique-leur [`wsldu/skill/SKILL.md`](wsldu/skill/SKILL.md) o
 ```
 </details>
 
+## Règles de nettoyage et exclusions
+
+La page « Règles » de l'interface web, ou `~/.config/wsldu/config.json`, contient tes règles et les dossiers à ne jamais proposer :
+
+```json
+{
+  "rules": [
+    {"name": "node_modules oubliés", "match": "node_modules", "days": 60, "min_mb": 0, "on": true},
+    {"name": "Vieux téléchargements", "match": "~/Downloads/*", "days": 90, "min_mb": 100, "on": true}
+  ],
+  "never": ["~/projects/shop"]
+}
+```
+
+- `match` est un nom (`node_modules`, `*.iso`) ou un chemin complet avec un `/`. Les fichiers de moins de 1 Mo ne sont pas examinés un par un.
+- `days` : rien à l'intérieur n'a été modifié depuis ce nombre de jours, vérifié sur le disque réel. `min_mb` : la taille minimale.
+- **Une règle ne supprime jamais rien.** Elle écrit un plan, à relire dans l'interface web ou avec `wsldu --apply`. Depuis un
+  terminal : `wsldu --rules ~`.
+- `never` cache un dossier, son contenu et les dossiers qui le contiennent de toutes les propositions, et les refuse dans tous les
+  plans, y compris ceux des agents IA. La liste couvre les fichiers et dossiers, pas les objets Docker. Tu peux toujours supprimer à la
+  main dans l'explorateur.
+- Si ce fichier est abîmé, rien n'est proposé tant qu'il n'est pas réparé.
+
 ## Sécurité
 
 - **Toujours une confirmation.** Chaque suppression la demande, en affichant le chemin ou la

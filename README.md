@@ -226,6 +226,27 @@ Then ask: *"my WSL disk is full, what can I delete?"*. For other agents, point t
 ```
 </details>
 
+## Cleanup rules and exclusions
+
+The "Rules" page of the web UI, or `~/.config/wsldu/config.json`, holds your own rules and the folders that must never be suggested:
+
+```json
+{
+  "rules": [
+    {"name": "Forgotten node_modules", "match": "node_modules", "days": 60, "min_mb": 0, "on": true},
+    {"name": "Old downloads", "match": "~/Downloads/*", "days": 90, "min_mb": 100, "on": true}
+  ],
+  "never": ["~/projects/shop"]
+}
+```
+
+- `match` is a name (`node_modules`, `*.iso`) or a full path with a `/`. Files under 1 MB are not considered one by one.
+- `days`: nothing inside was modified for that long, checked on the real disk. `min_mb`: the smallest size.
+- **A rule never deletes anything.** It writes a plan, reviewed in the web UI or with `wsldu --apply`. From a terminal: `wsldu --rules ~`.
+- `never` hides a folder, what it holds and the folders that contain it from every suggestion, and refuses them in every plan, also
+  those written by AI agents. It covers files and folders, not Docker objects. You can still delete by hand in the explorer.
+- If this file is damaged, nothing is suggested until it is repaired.
+
 ## Safety
 
 - **Every deletion asks first**, and shows the path or the exact command before running it.

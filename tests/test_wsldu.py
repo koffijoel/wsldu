@@ -368,6 +368,97 @@ class HistoryTest(unittest.TestCase):
         self.assertIn("Unreadable", self.h.changes(self.tree({"a": 50}, 2000))["error"])
 
 
+class RulesTest(unittest.TestCase):
+    def setUp(self):
+        from wsldu import rules, settings
+        i18n.set_lang("en")
+        self.r, self.s = rules, settings
+        self.tmp = os.path.realpath(tempfile.mkdtemp())
+        make_tree(self.tmp)
+        self.modules = os.path.join(self.tmp, "proj/node_modules")
+        self.age(self.modules, 100)
+        self.sc = core.Scanner(self.tmp)
+        self.sc.run()
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+        if os.path.exists(self.s.path()):
+            os.unlink(self.s.path())
+
+    def age(self, path, days):
+        t = time.time() - days * 86400
+        for base, dirs, files in os.walk(path, topdown=False):
+            for n in files + dirs:
+                os.utime(os.path.join(base, n), (t, t))
+        os.utime(path, (t, t))
+
+    def paths(self, **rule):
+        return [i["path"] for _r, its in self.r.find(self.sc, [self.r.clean_rule(rule)]) for i in its]
+
+    def test_age_size_and_name(self):
+        self.assertEqual(self.paths(match="node_modules", days=60), [self.modules])
+        self.assertEqual(self.paths(match="node_modules", days=200), [])
+        os.utime(os.path.join(self.modules, "a/index.js"))             # one recent file deep inside is enough
+        self.assertEqual(self.paths(match="node_modules", days=60), [])
+        self.assertEqual(self.paths(match="*.bin", min_mb=2), [os.path.join(self.tmp, "proj/big.bin")])
+        self.assertEqual(self.paths(match="*.bin", min_mb=3), [])
+        self.age(os.path.join(self.tmp, "notrust"), 100)               # a "target" that is not a build folder
+        self.age(os.path.join(self.tmp, "rust"), 100)
+        self.assertEqual(self.paths(match="target", days=60), [os.path.join(self.tmp, "rust/target")])
+        self.assertEqual(self.paths(match=self.tmp + "/no*", days=60), [os.path.join(self.tmp, "notrust")])
+
+    def test_too_wide_or_invalid(self):
+        for bad in (dict(match="*", days=9), dict(match="~/*", days=9), dict(match="", days=9), dict(match="x"),
+                    dict(match="x", days=-1), dict(match="x", days="soon"), "x"):
+            with self.assertRaises(ValueError):
+                self.r.clean_rule(bad)
+
+    def test_never_list(self):
+        from unittest import mock
+        from wsldu import plan
+        link = os.path.join(self.tmp, "link")
+        os.symlink(os.path.join(self.tmp, "proj"), link)
+        self.r.set_never([self.tmp + "/proj"])
+        self.assertEqual(self.paths(match="node_modules", days=60), [])
+        shield = self.r.Never()
+        for p in (self.tmp, self.tmp + "/proj", self.modules, link + "/node_modules"):      # parent, itself, inside, through a link
+            self.assertTrue(shield.problem(p), p)
+        self.assertEqual(shield.problem(self.tmp + "/project2"), "")
+        d = core.Docker()
+        d.available = False
+        items, cleanup = plan.resolve(dict(items=[dict(type="path", path=self.modules), dict(type="path", path=self.tmp + "/rust/target")]), d)
+        self.assertEqual([i["ok"] for i in items], [False, True])
+        self.r.set_never([self.tmp + "/rust"])                         # excluded after the plan was opened
+        self.assertFalse(plan.execute(items[1], cleanup)[0])
+        self.assertTrue(os.path.exists(self.tmp + "/rust/target"))
+        with mock.patch.object(core, "HOME", self.tmp):
+            os.makedirs(self.tmp + "/.cache/pip/http")
+            self.assertIn("pip-cache", [c["id"] for c in core.cleanup_items(d)])
+            self.r.set_never(["~/.cache/pip/http"])
+            self.assertNotIn("pip-cache", [c["id"] for c in core.cleanup_items(d)])
+
+    def test_damaged_settings_fail_closed(self):
+        self.r.set_never(["/x"])
+        with open(self.s.path(), "w") as f:
+            f.write("{oops")
+        self.assertIn("cannot be read", self.r.Never().problem("/anything"))
+        with self.assertRaises(ValueError):
+            self.r.find(self.sc)
+        with self.assertRaises(ValueError):                            # and the file is not overwritten
+            self.r.set_never(["/y"])
+        with open(self.s.path()) as f:
+            self.assertEqual(f.read(), "{oops")
+
+    def test_plan_only(self):
+        from unittest import mock
+        from wsldu import plan
+        with mock.patch.object(core, "HOME", self.tmp):
+            path = self.r.write_plan(self.r.find(self.sc))
+            self.assertEqual([i["path"] for i in plan.load(path)["items"]], [self.modules])
+            self.assertIsNone(self.r.write_plan([]))
+        self.assertTrue(os.path.exists(self.modules))
+
+
 class CacheTest(unittest.TestCase):
     def setUp(self):
         from wsldu import cache
@@ -628,6 +719,12 @@ class WebTest(unittest.TestCase):
         self.assertFalse(self.call("/api/trash/purge", {})["ok"])          # an empty body never empties the trash
         self.assertTrue(self.call("/api/trash/restore", {"id": it["id"]})["ok"])
         self.assertTrue(os.path.exists(path))
+
+    def test_rules(self):
+        self.assertEqual(len(self.call("/api/rules")["rules"]), 3)
+        self.assertFalse(self.call("/api/rules/save", {"rules": [{"match": "*", "days": 1}]})["ok"])
+        self.assertFalse(self.call("/api/rules/never", {"never": ["relative"]})["ok"])
+        self.assertIn("found", self.call("/api/rules/matches"))
 
     def test_growth(self):
         res = self.call("/api/growth")

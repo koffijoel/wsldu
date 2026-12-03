@@ -30,6 +30,9 @@ Good candidates, safest first:
   extracted). Never propose source code, documents, photos, databases, `.git`, dotfiles or anything
   under `~/.ssh`, `~/.gnupg`, `~/.config`.
 
+`scan.never_suggest` lists the folders the user excluded: never propose them, anything inside them or a folder that contains them.
+wsldu refuses them in plans anyway. If `scan.never_suggest_error` is not empty, tell the user to repair the file it names.
+
 Ask the user when unsure rather than guessing.
 
 ## 3. Write the plan

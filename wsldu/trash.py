@@ -12,7 +12,7 @@ import shlex
 import threading
 import time
 
-from . import core
+from . import core, settings
 from .i18n import _
 
 DEFAULT_DAYS = 7
@@ -27,25 +27,11 @@ def folder():
     return os.path.join(base, "wsldu", "trash")
 
 
-def _config():
-    base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(core.HOME, ".config")
-    return os.path.join(base, "wsldu", "config.json")
-
-
-def _settings():
-    try:
-        with open(_config(), encoding="utf-8") as f:
-            data = json.load(f)
-        return data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
-        return {}
-
-
 def days():
     """How long items are kept. 0: the trash is disabled."""
     raw = os.environ.get("WSLDU_TRASH_DAYS")
     try:
-        return max(0, int(raw if raw else _settings().get("trash_days", DEFAULT_DAYS)))
+        return max(0, int(raw if raw else settings.load().get("trash_days", DEFAULT_DAYS)))
     except (TypeError, ValueError):
         return DEFAULT_DAYS
 
@@ -53,7 +39,7 @@ def days():
 def set_days(n):
     if int(n) not in CHOICES:
         raise ValueError(_("Invalid selection."))
-    core.write_private(_config(), json.dumps(dict(_settings(), trash_days=int(n)), indent=2).encode())
+    settings.save(trash_days=int(n))
 
 
 def _move(src, dst, interactive=False):
@@ -176,5 +162,9 @@ def purge(ident=None, expired=False, interactive=False):
 
 def purge_expired_async():
     """Called when a UI starts. Only touches items older than the limit the user chose."""
+    try:
+        settings.load()
+    except ValueError:
+        return                                    # the limit is unknown: keep everything
     if days():
         threading.Thread(target=purge, kwargs=dict(expired=True), daemon=True).start()

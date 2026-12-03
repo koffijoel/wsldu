@@ -99,6 +99,10 @@ main:focus { outline: 0; }
 .cell > span { font: 12px/16px var(--mono); color: var(--muted); }
 .cell[aria-pressed=true] { outline: 2px solid var(--accent); outline-offset: -2px; }
 .rows-trash .row { grid-template-columns: 86px minmax(0, 1fr) auto auto; }
+.rows-rules .row { grid-template-columns: 18px minmax(0, 1fr) auto auto auto; } .rows-never .row { grid-template-columns: minmax(0, 1fr) auto; }
+.field { display: grid; gap: 4px; margin: 12px 0; font-size: 13px; color: var(--muted); }
+.field input, .addline input { height: 40px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); padding: 0 12px; font: 16px var(--sans); min-width: 0; width: 100%; }
+.addline { display: flex; gap: 8px; padding: 12px 16px; } .addline .btn { height: 40px; } .rows-never:not(:empty) { border-bottom: 1px solid var(--line); }
 .rows-about .row { grid-template-columns: minmax(0, 200px) minmax(0, 1fr); } .rows-about .row > :last-child { overflow-wrap: anywhere; }
 .up { color: var(--warn); } .down { color: var(--accent); }
 #find { padding: 8px; margin-top: 12dvh; width: min(560px, calc(100vw - 24px)); animation: none !important; }
@@ -226,6 +230,7 @@ dialog .df { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 20
   .rows-docker .row > :nth-child(3) { display: none; }
   .rows-grew .row { grid-template-columns: 84px minmax(0, 1fr); }
   .rows-grew .row > :nth-child(2), .rows-grew .row > :nth-child(4) { display: none; }
+  .rows-rules .row { grid-template-columns: 18px minmax(0, 1fr) auto auto; padding: 8px 12px; } .rows-rules .row > :nth-child(3) { grid-column: 2; grid-row: 2; text-align: left; }
   .rows-trash .row { grid-template-columns: minmax(0, 1fr) auto auto; padding: 8px 12px; } .rows-trash .row > :nth-child(1) { text-align: left; } .rows-trash .row > :nth-child(2) { grid-column: 1 / -1; grid-row: 1; }
   .rows-about .row { grid-template-columns: 110px minmax(0, 1fr); }
   #selbar { left: 12px; right: 12px; transform: none; flex-wrap: wrap; }
@@ -327,7 +332,8 @@ function dialog({ title, html, buttons }) {
       el.onclick = () => { d.close(); resolve(b.value); };
       f.appendChild(el);
     }
-    d.onclose = () => resolve(d.returnValue === "" ? false : undefined);
+    // "close" is sent later: when another dialog is already open, it belongs to the previous one.
+    d.onclose = () => { if (!d.open) resolve(d.returnValue === "" ? false : undefined); };
     d.showModal();
     f.lastChild && f.lastChild.focus();
   });
@@ -353,15 +359,15 @@ async function busy(btn, fn) {
 // ---------------------------------------------------------------- state
 const NAV = [["home", "Overview"], ["explorer", "Explorer"], ["grew", "What grew"], ["free", "Free up"], ["disks", "Virtual disks"], ["trash", "Trash"]];
 const FREE = [["clean", "Cleanup"], ["regen", "Regenerable"], ["docker", "Docker"]];
-if (B.plan) FREE.unshift(["plan", "AI plan"]);
-const LOW = [["about", "About"]];
+if (B.plan) FREE.unshift(["plan", "Plan to review"]);
+const LOW = [["rules", "Rules"], ["about", "About"]];
 const LABELS = Object.fromEntries([...NAV, ...FREE, ...LOW]);
 const inFree = (id) => FREE.some(([f]) => f === id);
 let mode = "map";            // explorer: map, list or big files
 let tab = location.hash.slice(1) || (B.plan ? "plan" : "home");
 if (tab === "big") { tab = "explorer"; mode = "big"; }
 let cwd = null, S = null, W = null, CL = null, GR = null, TR = null;      // state, Windows, cleanup, growth
-const ICONS = { trash: "M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14", about: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v5M12 8h.01", home: "M3 11l9-8 9 8v10h-6v-7H9v7H3z", explorer: "M3 6h7l2 2h9v12H3z", grew: "M3 17l6-6 4 4 8-9M15 6h6v6", free: "M4 20h16M6 20l2-9h8l2 9M12 11V3",
+const ICONS = { rules: "M4 6h10M18 6h2M4 12h2M10 12h10M4 18h8M16 18h4M14 4v4M8 10v4M14 16v4", trash: "M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14", about: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v5M12 8h.01", home: "M3 11l9-8 9 8v10h-6v-7H9v7H3z", explorer: "M3 6h7l2 2h9v12H3z", grew: "M3 17l6-6 4 4 8-9M15 6h6v6", free: "M4 20h16M6 20l2-9h8l2 9M12 11V3",
   disks: "M3 5h18v14H3zM7 15h.01M11 15h6", more: "M5 12h.01M12 12h.01M19 12h.01", find: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l5 5", rail: "M3 4h18v16H3zM9 4v16", down: "M6 9l6 6 6-6" };
 const ico = (n) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[n] || ICONS.free}"/></svg>`;
 let railPref = null, openFree = true;
@@ -420,7 +426,7 @@ function renderTabs() {
   }
   const short = { home: t("Home"), explorer: t("Explore") };
   $("#tabs").innerHTML = NAV.slice(0, 4).map(([id, l]) => `<button data-tab="${id === "free" ? FREE[0][0] : id}" ${current(id === "free" ? inFree(tab) : id === tab)}>${ico(id)}<span class="name">${esc(short[id] || t(l))}</span></button>`).join("")
-    + `<button id="more" aria-haspopup="dialog" ${current(["disks", "trash", "about"].includes(tab))}>${ico("more")}<span>${esc(t("More"))}</span></button>`;
+    + `<button id="more" aria-haspopup="dialog" ${current(["disks", "trash", "rules", "about"].includes(tab))}>${ico("more")}<span>${esc(t("More"))}</span></button>`;
   $("#tabs").querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => goTab(b.dataset.tab));
   $("#more").onclick = openSheet;
   $("#sub").hidden = !inFree(tab); $("#sub").style.display = inFree(tab) ? "" : "none";
@@ -436,6 +442,7 @@ function openSheet() {
   const s = $("#sheet");
   s.innerHTML = `<button class="nav" data-go="disks">${ico("disks")}<span class="name">${esc(t("Virtual disks"))}</span><span class="num">${esc(badge("disks"))}</span></button>
     <button class="nav" data-go="trash">${ico("trash")}<span class="name">${esc(t("Trash"))}</span><span class="num">${esc(badge("trash"))}</span></button>
+    <button class="nav" data-go="rules">${ico("rules")}<span class="name">${esc(t("Rules"))}</span></button>
     <button class="nav" data-go="about">${ico("about")}<span class="name">${esc(t("About"))}</span><span class="num">v${esc(B.version)}</span></button>
     <select class="btn" aria-label="Language">${$("#lang").innerHTML}</select><button class="nav" data-quit><span class="name">${esc(t("Quit"))}</span></button>`;
   const sel = s.querySelector("select"); sel.value = B.lang; sel.onchange = () => { $("#lang").value = sel.value; $("#lang").onchange({ target: sel }); };
@@ -616,7 +623,7 @@ async function poll() {
     renderStatus(); renderMeters();
     renderUpdate();
     const isNew = S.scan.done && !S.scan.cached && !wasDone;
-    if (isNew && !$("dialog[open]") && ["explorer", "regen", "grew"].includes(tab)) load();
+    if (isNew && !$("dialog[open]") && ["explorer", "regen", "grew", "rules"].includes(tab)) load();
     if (isNew) { GR = null; loadSummaries(); }
   } catch (e) { $("#status").textContent = t("Connection lost: wsldu is not running anymore."); }
   setTimeout(poll, S && S.scan.done && !S.scan.cached && !S.docker.loading ? 5000 : 1000);
@@ -1032,6 +1039,51 @@ async function viewDisks() {
   };
 }
 
+async function viewRules() {
+  const d = await api("/api/rules");
+  if (d.error) return view().innerHTML = `<div class="panel"><div class="warnbox">${esc(d.error)} ${esc(t("Nothing is suggested until this file is repaired."))}</div></div>`;
+  const what = (r) => [r.match, r.days ? t("untouched for {n} days", { n: r.days }) : "", r.min_mb ? t("{size} or more", { size: human(r.min_mb * 1048576) }) : ""].filter(Boolean).join(" · ");
+  view().innerHTML = `<div class="panel"><div class="toolbar"><span class="title">${esc(t("Cleanup rules"))}</span><span class="dim">${esc(t("A rule never deletes anything: it prepares a plan that you review."))}</span><div class="spacer"></div>
+      <button class="btn" id="radd">${esc(t("Add a rule"))}</button><button class="btn primary" id="rplan" disabled>${esc(t("Prepare the plan"))}</button></div>
+    <div class="rows-rules">${d.rules.map((r, i) => `<div class="row"><input type="checkbox" class="sel" data-on="${i}" ${r.on ? "checked" : ""} aria-label="${esc(r.name)}">
+      <div style="min-width:0"><div class="name" title="${esc(r.name)}">${esc(r.name)}</div><div class="sub mono" title="${esc(what(r))}">${esc(what(r))}</div></div><div class="num dim" data-hit="${i}">${r.on ? "…" : ""}</div>
+      <button class="btn" data-edit="${i}">${esc(t("Edit"))}</button><button class="icon" data-rm="${i}" title="${esc(t("Remove"))}" aria-label="${esc(t("Remove"))}">${TRASH}</button></div>`).join("") || `<div class="empty">${esc(t("No rule yet."))}</div>`}</div></div>
+    <div class="panel" style="margin-top:20px"><div class="toolbar"><span class="title">${esc(t("Never suggest"))}</span><span class="dim">${esc(t("Hidden from every suggestion and refused in every plan, also those of AI agents. You can still delete by hand in the explorer."))}</span></div>
+    <div class="rows-never">${d.never.map((p, i) => `<div class="row"><div class="name mono" title="${esc(p)}"><bdi dir="ltr">${esc(p)}</bdi></div><button class="icon" data-nv="${i}" title="${esc(t("Remove"))}" aria-label="${esc(t("Remove"))}">${TRASH}</button></div>`).join("")}</div>
+    <form class="addline" id="nform"><input id="nnew" placeholder="~/projects/shop" aria-label="${esc(t("Folder to never suggest"))}"><button class="btn">${esc(t("Add"))}</button></form></div>
+    <div class="note" style="border:0;overflow-wrap:anywhere">${esc(d.file)}</div>`;
+  const save = async (list) => { const r = await api("/api/rules/save", { rules: list }); if (!r.ok) toast(r.message); await load(); return r.ok; };
+  const never = async (list) => { const r = await api("/api/rules/never", { never: list }); if (!r.ok) return toast(r.message); CL = null; load(); };
+  const edit = async (i) => {
+    const r = i === null ? { name: "", match: "", days: 60, min_mb: 0, on: true } : d.rules[i];
+    const f = (id, label, v, type = "text") => `<label class="field">${esc(label)}<input id="${id}" type="${type}" ${type === "number" ? 'min="0"' : ""} value="${esc(v)}"></label>`;
+    const ok = await dialog({ title: i === null ? t("Add a rule") : t("Edit"), html: f("rn", t("Name"), r.name) + f("rm", t("File or folder: a name (node_modules, *.iso) or a full path (~/Downloads/*)"), r.match)
+      + f("rd", t("Untouched for how many days (0: any age)"), r.days, "number") + f("rs", t("At least how many MB (0: any size)"), r.min_mb, "number"),
+    buttons: [{ label: t("Cancel"), value: false }, { label: t("Save"), value: true, cls: "primary" }] });
+    if (!ok) return;
+    const val = (id) => $("#" + id).value, n = { name: val("rn"), match: val("rm"), days: +val("rd"), min_mb: +val("rs"), on: r.on };
+    save(i === null ? [...d.rules, n] : d.rules.map((x, j) => j === i ? n : x));
+  };
+  $("#radd").onclick = () => edit(null);
+  view().querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => edit(+b.dataset.edit));
+  view().querySelectorAll("[data-on]").forEach((b) => b.onchange = () => save(d.rules.map((x, j) => j === +b.dataset.on ? { ...x, on: b.checked } : x)));
+  view().querySelectorAll("[data-rm]").forEach((b) => b.onclick = async () => { const i = +b.dataset.rm; if (await confirmBox(t("Remove"), `<p>${esc(d.rules[i].name)}</p>`, t("Remove"))) save(d.rules.filter((x, j) => j !== i)); });
+  view().querySelectorAll("[data-nv]").forEach((b) => b.onclick = () => never(d.never.filter((x, j) => j !== +b.dataset.nv)));
+  $("#nform").onsubmit = (e) => { e.preventDefault(); never([...d.never, $("#nnew").value]); };
+  $("#rplan").onclick = (e) => busy(e.currentTarget, async () => {
+    const r = await api("/api/rules/plan", {});
+    if (!r.ok) return toast(r.message);
+    location.hash = "plan"; location.reload();
+  });
+  // Ages are read from the real disk: the page does not wait for them.
+  const m = await api("/api/rules/matches");
+  if (tab !== "rules" || !$("#rplan")) return;
+  if (m.pending) return view().querySelectorAll("[data-hit]").forEach((el) => { if (el.textContent) el.textContent = t("after the scan"); });
+  let k = 0, all = 0;
+  d.rules.forEach((r, i) => { if (!r.on) return; const h = m.found[k++], el = view().querySelector(`[data-hit="${i}"]`); if (h && el) { all += h.n; el.textContent = t("{n} found · {size}", { n: h.n, size: human(h.size) }); } });
+  $("#rplan").disabled = !all;
+}
+
 async function viewTrash() {
   const d = TR = await api("/api/trash");
   B.trash = d.days; renderTabs();
@@ -1088,7 +1140,7 @@ async function viewPlan() {
   const open = d.items.filter((i) => i.ok && !i.done);
   const tot = open.reduce((a, i) => a + (i.size || 0), 0);
   view().innerHTML = `<div class="panel">
-    <div class="toolbar"><span class="title">${esc(d.summary || t("AI plan"))}</span>
+    <div class="toolbar"><span class="title">${esc(d.summary || t("Plan to review"))}</span>
       <span class="dim">${esc(t("proposed by {author}", { author: d.author || "?" }))} · ${esc(d.path)}</span></div>
     <div class="warnbox">${esc(t("Nothing has been deleted. Review each proposal and apply only what you agree with."))}</div>
     <div class="toolbar"><label><input type="checkbox" id="pall"> ${esc(t("Select all"))}</label><div class="spacer"></div>
@@ -1120,7 +1172,7 @@ async function viewPlan() {
   };
 }
 
-const VIEWS = { trash: viewTrash, about: viewAbout, home: viewHome, plan: viewPlan, explorer: viewExplorer, regen: viewRegen, docker: viewDocker, clean: viewClean, disks: viewDisks, grew: viewGrew };
+const VIEWS = { rules: viewRules, trash: viewTrash, about: viewAbout, home: viewHome, plan: viewPlan, explorer: viewExplorer, regen: viewRegen, docker: viewDocker, clean: viewClean, disks: viewDisks, grew: viewGrew };
 async function load() {
   if (!VIEWS[tab]) tab = "home";
   if (tab !== "home") view().className = "";
