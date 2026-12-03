@@ -12,6 +12,7 @@ then "pt"; anything unknown falls back to English.
 """
 import json
 import os
+import re
 import subprocess
 from importlib import resources
 
@@ -92,6 +93,35 @@ def available():
             langs[code] = name if isinstance(name, str) and name else langs.get(code) or code
     langs.setdefault(SOURCE, "English")
     return dict(sorted(langs.items(), key=lambda kv: (kv[0] != SOURCE, kv[1].lower())))
+
+
+# Country shown next to a language when its file does not say ("flag" in _meta, a name of static/flags).
+FLAGS = dict(en="gb", fr="fr", zh="cn", hi="in", es="es", ar="sa", bn="bd", pt="br", ru="ru", ur="pk", id="id", de="de")
+RTL = ("ar", "ur", "fa", "he")
+
+
+def details():
+    """For the language menu of the web UI: [{code, name, english, flag}]. The flag is a data: URI, or ""."""
+    import base64
+    import pkgutil
+    metas = {}
+    for files in (_builtin_files(), _user_files()):
+        for code, src in files.items():
+            meta = _read(src).get("_meta")
+            metas.setdefault(code, {}).update(meta if isinstance(meta, dict) else {})
+    out = []
+    for code, name in available().items():
+        meta = metas.get(code, {})
+        flag = str(meta.get("flag") or FLAGS.get(code.split("-")[0].lower(), ""))
+        svg = None
+        if re.fullmatch(r"[a-z]{2}", flag):
+            try:
+                svg = pkgutil.get_data("wsldu", f"static/flags/{flag}.svg")
+            except OSError:
+                pass
+        out.append(dict(code=code, name=name, english=str(meta.get("english_name") or ""),
+                        flag="data:image/svg+xml;base64," + base64.b64encode(svg).decode() if svg else ""))
+    return out
 
 
 def load(code):

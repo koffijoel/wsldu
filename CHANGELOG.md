@@ -3,6 +3,19 @@
 All notable changes to wsldu. Versions follow [semver](https://semver.org); every version bump
 merged into `main` is released automatically (see `.github/workflows/release.yml`).
 
+## [1.11.0] - 2026-12-03
+
+- New: wsldu looks for an update when it starts and offers to install it, before anything else: a question in the terminal, a dialog in
+  the web UI. It waits 3 seconds at most, and starts again with the new version if you accept. `WSLDU_NO_UPDATE_CHECK=1` disables it.
+
+- New: low disk space alert, off by default. `wsldu --alert 20` or the Settings page install a Windows scheduled task, without
+  administrator rights: a notification once a day at most, with the estimated gain, even when WSL is stopped. It never compacts
+  anything. `wsldu --alert off` removes it ([#10](https://github.com/koffijoel/wsldu/issues/10)).
+- New languages: Arabic, Bengali, Chinese, German, Hindi, Indonesian, Portuguese, Russian, Spanish and Urdu. They are machine translations,
+  not reviewed by native speakers yet: corrections are welcome ([#14](https://github.com/koffijoel/wsldu/issues/14)).
+- New: the language menu of the web UI can be searched, and shows the flag and the ISO code. Right-to-left languages mirror the layout.
+- New: a Settings page in the web UI: alert, trash, scan history, update check.
+
 ## [1.10.0] - 2026-12-03
 
 - New: the gain of a compaction is estimated for every running distro, not only the current one. A stopped distro is never started on

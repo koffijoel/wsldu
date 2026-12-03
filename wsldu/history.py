@@ -12,7 +12,7 @@ import os
 import re
 import time
 
-from . import core
+from . import core, settings
 from .i18n import _
 
 MIN_DIR = 10 << 20            # smaller folders are not recorded, smaller changes are not listed
@@ -25,7 +25,7 @@ _NAME = re.compile(r"([0-9a-f]{16})-(\d+)\.json\.gz")
 
 
 def enabled():
-    return not os.environ.get("WSLDU_NO_HISTORY")
+    return not os.environ.get("WSLDU_NO_HISTORY") and settings.get("history", True, broken=False) is not False
 
 
 def folder():

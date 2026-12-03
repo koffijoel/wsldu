@@ -112,6 +112,13 @@ class State:
         shield = rules.Never()
         return dict(items=[node_json(n) for n in sc.regen if not shield.problem(n.path())], error=shield.error)
 
+    def settings_data(self):
+        env = os.environ
+        return dict(history=history.enabled(), update_check=update.enabled(), trash_days=trash.days(),
+                    trash_choices=trash.CHOICES, file=settings.path(),
+                    forced=dict(history=bool(env.get("WSLDU_NO_HISTORY")), update_check=bool(env.get("WSLDU_NO_UPDATE_CHECK") or env.get("CI")),
+                                trash_days=bool(env.get("WSLDU_TRASH_DAYS"))))
+
     def rules_data(self):
         try:
             return dict(rules=rules.rules(), never=rules.never(), file=settings.path(), error="")
@@ -123,6 +130,10 @@ class State:
             return dict(pending=True)
         found = rules.find(self.scanner)
         return dict(found=[dict(rule=r, n=len(its), size=sum(i["size"] for i in its), items=its[:20]) for r, its in found])
+
+    def update_offer(self):
+        """Asked once by the page when it opens: waits for the check, 3 s at most."""
+        return dict(update=update.check_now(), one_click=update.one_click())
 
     def growth(self, when=None):
         if not self.scanner.done:
@@ -238,6 +249,21 @@ class State:
                 return dict(ok=False, message=_("Invalid selection."))
             ok, freed, msg = trash.purge(str(body["id"]) if body.get("id") else None)
             return dict(ok=ok, freed=freed, message=msg)
+        if name == "settings/save":
+            key, value = body.get("key"), body.get("value")
+            if key not in ("history", "update_check") or not isinstance(value, bool):
+                return dict(ok=False, message=_("Invalid selection."))
+            settings.save(**{key: value})
+            return dict(ok=True)
+        if name in ("alert", "alert/test"):            # a scheduled task on the Windows side: only on request
+            if os.environ.get("WSLDU_DEMO_WINDOWS"):
+                return dict(ok=False, message="demo")
+            info = self.windows()
+            if info.get("error"):
+                return dict(ok=False, message=info["error"])
+            ok, msg = core.test_alert(info) if name == "alert/test" else core.set_alert(info, int(body.get("gb")))
+            self.win = None
+            return dict(ok=ok, message=msg)
         if name == "rules/save":
             rules.set_rules(body.get("rules"))
             return dict(ok=True)
@@ -403,7 +429,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             page = pkgutil.get_data("wsldu", "static/index.html").decode("utf-8")   # works inside wsldu.pyz
             boot = dict(token=self.state.token, lang=i18n.LANG, i18n=i18n.table(), version=__version__,
-                        langs=i18n.available(), repo="https://github.com/" + core.REPO,
+                        langs=i18n.details(), rtl=i18n.LANG.split("-")[0] in i18n.RTL, repo="https://github.com/" + core.REPO,
                         trash=trash.days(), python=platform.python_version(), install=update.install_kind()[0],
                         plan=bool(self.state.plan_path))
             page = page.replace("/*__BOOT__*/", "window.BOOT = " + json.dumps(boot, ensure_ascii=False) + ";")
@@ -419,6 +445,8 @@ class Handler(BaseHTTPRequestHandler):
             "/api/bigfiles": st.bigfiles,
             "/api/regen": st.regen,
             "/api/trash": st.trash_data,
+            "/api/update/offer": st.update_offer,
+            "/api/settings": st.settings_data,
             "/api/rules": st.rules_data,
             "/api/rules/matches": st.rules_matches,
             "/api/diskhistory": st.disk_history,
@@ -507,6 +535,7 @@ def serve(root, host="127.0.0.1", port=8765, browser=True, plan=None):
     Handler.state = state
     Handler.allowed_hosts = tuple(f"{h}:{port}" for h in names)
     httpd = ThreadingHTTPServer((host, port), Handler)
+    update.start_check()
     httpd.daemon_threads = True
     httpd.restart = False
     url = f"http://{'localhost' if host in ('127.0.0.1', '0.0.0.0') else host}:{port}/?t={state.token}"
@@ -524,5 +553,5 @@ def serve(root, host="127.0.0.1", port=8765, browser=True, plan=None):
     if httpd.restart:
         print(_("wsldu was updated: restarting the web UI."), flush=True)
         cmd = restart_cmd(root=state.scanner.root_path, host=host, port=port, plan=state.plan_path)
-        os.execve(cmd[0], cmd, dict(os.environ, **{RESUME: state.token}))
+        os.execve(cmd[0], cmd, dict(os.environ, **{RESUME: state.token, update.SKIP: "1"}))
     print(_("wsldu web UI stopped."))

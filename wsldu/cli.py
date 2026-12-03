@@ -42,6 +42,8 @@ def build_parser():
                       help=_("fstrim + compact the WSL / Docker Desktop virtual disks on Windows"))
     mode.add_argument("--estimate", metavar="DISTRO",
                       help=_("measure what compaction would give back for another distro (starts it if it is stopped)"))
+    mode.add_argument("--alert", metavar="GB|off",
+                      help=_("Windows notification when less than GB are free (a scheduled task, never compacts); off removes it"))
     mode.add_argument("--doctor", action="store_true", help=_("check the setup; user names are masked in the output"))
     mode.add_argument("--install-task", action="store_true",
                       help=_("install the Windows scheduled task used for prompt-free silent compaction"))
@@ -280,6 +282,12 @@ def main(argv=None):
         return cmd_doctor(args)
     if args.compact:
         return cmd_compact(args)
+    if args.alert:
+        if args.alert != "off" and not (args.alert.isdigit() and int(args.alert)):
+            parser.error(_("The threshold is a number of GB, or off."))
+        ok, msg = core.set_alert(_windows_or_exit(), 0 if args.alert == "off" else int(args.alert))
+        print(("" if ok else "wsldu: ") + msg)
+        sys.exit(0 if ok else 1)
     if args.estimate:
         ok, msg = core.estimate(_windows_or_exit(), args.estimate)
         print(("" if ok else "wsldu: ") + msg)
@@ -310,7 +318,12 @@ def main(argv=None):
         return
     if not sys.stdout.isatty():
         sys.exit("wsldu: " + _("the terminal UI needs a terminal; try --report or --web."))
-    from . import tui
+    from . import tui, update
+    try:
+        update.offer()
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return
     tui.run(root)
 
 

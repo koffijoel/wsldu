@@ -25,6 +25,14 @@ def load():
     return data
 
 
+def get(key, default, broken):
+    """One value; `broken` when the file is damaged."""
+    try:
+        return load().get(key, default)
+    except ValueError:
+        return broken
+
+
 def save(**changes):
     """A damaged file is never overwritten: load() raises first."""
     core.write_private(path(), json.dumps(dict(load(), **changes), indent=2, ensure_ascii=False).encode("utf-8", "surrogateescape"))

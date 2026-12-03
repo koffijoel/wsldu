@@ -33,7 +33,7 @@ Good candidates, safest first:
 `scan.never_suggest` lists the folders the user excluded: never propose them, anything inside them or a folder that contains them.
 wsldu refuses them in plans anyway. If `scan.never_suggest_error` is not empty, tell the user to repair the file it names.
 
-`wsldu --estimate DISTRO` starts a stopped distro: never run it without the user's agreement.
+`wsldu --estimate DISTRO` starts a stopped distro and `wsldu --alert` installs a Windows task: never run them without the user's agreement.
 
 Ask the user when unsure rather than guessing.
 

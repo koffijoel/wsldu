@@ -100,16 +100,22 @@ class Helpers(unittest.TestCase):
         try:
             os.environ["XDG_CONFIG_HOME"] = tmp
             os.makedirs(os.path.join(tmp, "wsldu", "locales"))
-            with open(os.path.join(tmp, "wsldu", "locales", "de.json"), "w", encoding="utf-8") as f:
-                json.dump({"_meta": {"name": "Deutsch"}, "Delete": "Löschen", "Cancel": ""}, f)
+            with open(os.path.join(tmp, "wsldu", "locales", "sv.json"), "w", encoding="utf-8") as f:
+                json.dump({"_meta": {"name": "Svenska"}, "Delete": "Radera", "Cancel": ""}, f)
             i18n._cache.clear()
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter("always", ResourceWarning)
-                self.assertEqual(i18n.available()["de"], "Deutsch")
-                self.assertEqual(i18n.detect("de_DE.UTF-8"), "de")
+                self.assertEqual(i18n.available()["sv"], "Svenska")
+                self.assertEqual(i18n.detect("sv_SE.UTF-8"), "sv")
             self.assertEqual([str(w.message) for w in caught if issubclass(w.category, ResourceWarning)], [])
-            self.assertEqual(i18n._("Delete"), "Löschen")
+            self.assertEqual(i18n._("Delete"), "Radera")
             self.assertEqual(i18n._("Cancel"), "Cancel")          # empty = not translated yet
+            with open(os.path.join(tmp, "wsldu", "locales", "de.json"), "w", encoding="utf-8") as f:
+                json.dump({"Delete": "Weg damit", "Cancel": ""}, f)
+            i18n._cache.clear()
+            i18n.set_lang("de")                                   # a shipped language: the user's entries win, the others stay
+            self.assertEqual((i18n._("Delete"), i18n._("Cancel")), ("Weg damit", "Abbrechen"))
+            self.assertEqual(i18n.available()["de"], "Deutsch")
         finally:
             if old is None:
                 os.environ.pop("XDG_CONFIG_HOME", None)
@@ -118,6 +124,13 @@ class Helpers(unittest.TestCase):
             i18n._cache.clear()
             i18n.set_lang("en")
             shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_languages_of_the_web_menu(self):
+        langs = {x["code"]: x for x in i18n.details()}
+        self.assertEqual(len(langs), 12)
+        for x in langs.values():
+            self.assertTrue(x["flag"].startswith("data:image/svg+xml;base64,"), x["code"])
+            self.assertTrue(x["name"] and x["english"], x["code"])
 
     def test_powershell_messages_translated(self):
         i18n.set_lang("fr")
@@ -219,6 +232,47 @@ class EstimateTest(unittest.TestCase):
             self.assertEqual(core.running_distros(), {"Ubuntu", "Ma distro"})
             run.return_value = mock.Mock(returncode=-1, stdout="Aucune distribution\r\n".encode("utf-16-le"))
             self.assertEqual(core.running_distros(), set())
+
+
+class AlertTest(unittest.TestCase):
+    def setUp(self):
+        i18n.set_lang("en")
+        self.tmp = tempfile.mkdtemp()
+        self.info = dict(localappdata="C:\\L", localappdata_lin=self.tmp, disks=[dict(win="C:\\a.vhdx", used=5), dict(win="C:\\b.vhdx", used=None)])
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_install_refresh_remove(self):
+        from unittest import mock
+        with mock.patch.object(core, "powershell", return_value=(0, "")) as ps:
+            self.assertTrue(core.set_alert(self.info, 20)[0])
+            self.assertIn("Register-ScheduledTask -TaskName 'wsldu-alert'", ps.call_args[0][0])
+            self.assertIn("RunLevel Limited", ps.call_args[0][0])
+            self.assertNotIn("%%", ps.call_args[0][0])
+            self.info["disks"] = [dict(win="C:\\a.vhdx", used=None), dict(win="C:\\b.vhdx", used=7)]
+            self.assertEqual(core.refresh_alert(self.info), 20)
+            with open(core._alert_file(self.info)) as f:
+                self.assertEqual([d["used"] for d in json.load(f)["disks"]], [5, 7])           # the last known value is kept
+            self.assertTrue(core.set_alert(self.info, 0)[0])
+        self.assertEqual(os.listdir(os.path.join(self.tmp, "wsldu")), [])
+        self.assertFalse(core.set_alert(self.info, -1)[0])
+
+    def test_script_is_read_only(self):
+        script = core._fill(core.ALERT_PS1)
+        self.assertNotIn("%%", script)
+        for word in ("diskpart", "Optimize-VHD", "wsl", "RunAs"):
+            self.assertNotRegex(script.split("param(")[1].replace("wsldu", ""), r"(?i)\b" + word + r"\b")
+
+    def test_settings(self):
+        from wsldu import history, settings
+        try:
+            settings.save(history=False)
+            self.assertFalse(history.enabled())
+            settings.save(history=True)
+            self.assertTrue(history.enabled())
+        finally:
+            os.unlink(settings.path())
 
 
 class DryRunTest(unittest.TestCase):
@@ -861,6 +915,46 @@ class ZipappTest(unittest.TestCase):
 
 
 class UpdateTest(unittest.TestCase):
+    def offer(self, answer, latest="99.0.0", kind="pyz", updated=(True, "ok"), tty=True, env=None):
+        """Returns (questions asked, self_update called, command executed)."""
+        import contextlib
+        import io
+        from unittest import mock
+        from wsldu import update
+        i18n.set_lang("en")
+        with mock.patch.object(update, "check_now", return_value=latest), mock.patch.object(update, "install_kind", return_value=(kind, "/x.pyz")), \
+             mock.patch.object(update, "self_update", return_value=updated) as su, mock.patch.object(update.os, "execve") as ex, \
+             mock.patch("builtins.input", return_value=answer) as ask, mock.patch.object(update.sys.stdin, "isatty", return_value=tty, create=True), \
+             mock.patch.dict(os.environ, env or {}), contextlib.redirect_stdout(io.StringIO()) as out:
+            out.isatty = lambda: tty
+            update.offer()
+        return ask.call_count, su.called, ex.call_args and ex.call_args[0]
+
+    def test_offer_at_start(self):
+        from wsldu import update
+        asked, updated, cmd = self.offer("y")
+        self.assertTrue(asked == 1 and updated)
+        self.assertEqual(cmd[1][:2], [sys.executable, "/x.pyz"])
+        self.assertEqual(cmd[2][update.SKIP], "1")
+        self.assertEqual(self.offer("n"), (1, False, None))
+        self.assertEqual(self.offer(""), (1, False, None))                              # Enter keeps the current version
+        self.assertEqual(self.offer("y", latest=None), (0, False, None))
+        self.assertEqual(self.offer("y", tty=False), (0, False, None))
+        self.assertEqual(self.offer("y", env={update.SKIP: "1"}), (0, False, None))     # no loop after an update
+        self.assertEqual(self.offer("y", updated=(False, "no")), (2, True, None))       # failed: goes on with this version
+        self.assertEqual(self.offer("y", kind="pip"), (1, False, None))                 # only shows the command
+
+    def test_slow_network_does_not_block(self):
+        from unittest import mock
+        from wsldu import update
+        gate = threading.Event()
+        with mock.patch.object(update, "enabled", return_value=True), mock.patch.object(update, "cached", return_value={}), \
+             mock.patch.object(update, "_refresh", gate.wait), mock.patch.object(update, "WAIT", 0.1), mock.patch.object(update, "_check", None):
+            t = time.time()
+            self.assertIsNone(update.check_now())
+            self.assertLess(time.time() - t, 2)
+            gate.set()
+
     def test_parse(self):
         from wsldu import update
         self.assertGreater(update.parse("v1.10.0"), update.parse("1.9.9"))

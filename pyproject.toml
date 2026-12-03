@@ -44,7 +44,7 @@ packages = ["wsldu"]
 version = { attr = "wsldu.__version__" }
 
 [tool.setuptools.package-data]
-wsldu = ["static/*", "skill/*", "locales/*.json"]
+wsldu = ["static/*", "static/flags/*", "skill/*", "locales/*.json"]
 
 [tool.ruff]
 line-length = 150

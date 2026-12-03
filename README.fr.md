@@ -58,7 +58,8 @@ faire.
 | **Plan IA** | Un agent IA propose quoi supprimer, et **tu valides élément par élément**. |
 
 Tout tourne en local. Français et anglais inclus, détectés automatiquement (y compris depuis la
-langue de Windows), et [n'importe quelle langue peut s'ajouter](#traductions) avec un simple
+langue de Windows). Douze langues sont fournies ; dix, ajoutées après l'anglais et le français, sont des traductions automatiques pas encore
+relues par des locuteurs natifs : les corrections sont les bienvenues, et [n'importe quelle langue peut s'ajouter](#traductions) avec un simple
 fichier JSON.
 
 <table><tr>
@@ -68,7 +69,7 @@ fichier JSON.
 
 ## Installation
 
-wsldu tient dans un seul fichier d'environ 100 Ko. Il n'a besoin que de `python3`, déjà présent sur Ubuntu
+wsldu tient dans un seul fichier d'environ 300 Ko. Il n'a besoin que de `python3`, déjà présent sur Ubuntu
 et Debian dans WSL.
 
 ```sh
@@ -100,9 +101,10 @@ wsldu --update          # télécharge et installe la dernière release (sha256 
 wsldu --check-update    # dis-moi juste s'il y en a une
 ```
 
-wsldu interroge GitHub au plus une fois par jour, en arrière-plan, et affiche une ligne quand une
-nouvelle version existe. L'interface web a aussi un bouton qui met wsldu à jour, le redémarre et recharge
-la page (installation en un seul fichier). `WSLDU_NO_UPDATE_CHECK=1` désactive la vérification. La CI publie
+Au démarrage de l'interface terminal ou web, wsldu demande d'abord à GitHub si une nouvelle version existe (3 secondes au plus) et
+propose de l'installer : une question dans le terminal, une boîte de dialogue dans le navigateur. Si tu acceptes, wsldu se met à jour et
+redémarre. Cela marche pour l'installation en un seul fichier, et pour un dépôt git dans le terminal ; sinon, il affiche la commande. `WSLDU_NO_UPDATE_CHECK=1` désactive
+la vérification. La CI publie
 automatiquement une release pour chaque nouvelle version fusionnée dans `main`.
 
 ## Utilisation
@@ -153,7 +155,7 @@ La vue d'ensemble montre ce qui peut être rendu à Windows, 30 jours d'historiq
 une carte, une liste et les plus gros fichiers. `Ctrl+K` cherche une page ou un dossier, `Ctrl+B` replie le menu. L'interface
 s'adapte aussi aux petites fenêtres.
 
-Options : `--port`, `--no-browser`, `--lang en|fr`. Pour l'arrêter : bouton **Quitter** ou
+Options : `--port`, `--no-browser`, `--lang CODE`. Pour l'arrêter : bouton **Quitter** ou
 `Ctrl+C`.
 
 ## Rendre l'espace à Windows
@@ -164,6 +166,7 @@ wsldu --compact --yes           # silencieux : aucune question, fenêtre cachée
 wsldu --compact --disk Ubuntu   # seulement certains disques (nom ou chemin .vhdx, répétable)
 wsldu --compact --dry-run       # montrer les disques, le gain estimé et ce qui sera arrêté ; ne rien changer
 wsldu --estimate Debian         # gain pour une autre distro ; la démarre si elle est arrêtée
+wsldu --alert 20                # notification Windows sous 20 Go libres ; --alert off la retire
 ```
 
 Le gain est estimé pour les distros en marche. Une distro arrêtée n'est démarrée que si tu le demandes. Le gain du disque de Docker
@@ -183,6 +186,13 @@ Ce qui se passe :
 > **WSL est arrêté pendant le compactage**, avec tous les terminaux, éditeurs et conteneurs.
 > Enregistre ton travail avant, et sauvegarde tes données importantes : les fichiers des disques
 > virtuels sont modifiés.
+
+### Alerte de disque presque plein
+
+Désactivée par défaut. `wsldu --alert 20`, ou la page « Réglages », installe une tâche planifiée Windows (`wsldu-alert`, sans droits
+administrateur) qui vérifie toutes les 2 heures les lecteurs de tes disques virtuels. Sous le seuil, elle affiche une notification avec le
+gain estimé, une fois par jour au plus, même quand WSL est arrêté. Elle lit seulement des tailles et ne compacte jamais rien.
+`wsldu --alert off` retire la tâche et ses fichiers.
 
 ### Mode totalement silencieux (aucune invite)
 
@@ -337,10 +347,10 @@ le compactage est inutile.
 
 | Variable | Effet |
 |---|---|
-| `WSLDU_LANG` | Forcer la langue (`en` ou `fr`). |
+| `WSLDU_LANG` | Forcer la langue (`en`, `fr`, `es`, `zh`... ; `wsldu --list-langs` les liste). |
 | `WSLDU_PROJECTS` | Dossiers racines des projets, séparés par `:`. Ils servent à rattacher les objets Docker à leur projet. |
 | `WSLDU_THREADS` | Nombre maximal de threads pour l'analyse. |
-| `WSLDU_NO_UPDATE_CHECK=1` | Désactiver la vérification quotidienne des mises à jour. |
+| `WSLDU_NO_UPDATE_CHECK=1` | Ne pas chercher de mise à jour. |
 | `WSLDU_TRASH_DAYS=30` | Durée de conservation dans la corbeille (7 par défaut ; `0` la désactive). |
 | `WSLDU_NO_HISTORY=1` | Ne pas enregistrer ni lire l'historique et les analyses en cache (comme `--no-history`). |
 
