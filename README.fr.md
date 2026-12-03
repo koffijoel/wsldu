@@ -254,6 +254,18 @@ Puis demande à l'agent : *« mon disque WSL est plein, qu'est-ce que je peux su
 les autres agents, indique-leur [`wsldu/skill/SKILL.md`](wsldu/skill/SKILL.md) ou
 [`AGENTS.md`](AGENTS.md).
 
+### Serveur MCP
+
+Les agents qui parlent le [Model Context Protocol](https://modelcontextprotocol.io) peuvent utiliser wsldu directement. Pour Claude Code :
+
+```sh
+claude mcp add wsldu -- wsldu --mcp
+```
+
+Autres clients : commande `wsldu`, argument `--mcp`, transport stdio. Les outils sont `disk_overview`, `scan_folder`, `what_grew` et
+`propose_plan`. Ils lisent, et écrivent un seul fichier de plan (`~/wsldu-mcp-plan.json`). **Aucun outil ne peut supprimer, appliquer un
+plan ou compacter** : tu relis le plan comme ci-dessus. L'agent voit les noms des dossiers et fichiers qu'il analyse, et les envoie à son modèle.
+
 <details><summary>Format du plan</summary>
 
 ```json

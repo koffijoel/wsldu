@@ -226,6 +226,18 @@ wsldu --install-skill        # -> ~/.claude/skills/wsldu/SKILL.md
 Then ask: *"my WSL disk is full, what can I delete?"*. For other agents, point them to
 [`wsldu/skill/SKILL.md`](wsldu/skill/SKILL.md) or [`AGENTS.md`](AGENTS.md).
 
+### MCP server
+
+Agents that speak the [Model Context Protocol](https://modelcontextprotocol.io) can use wsldu directly. For Claude Code:
+
+```sh
+claude mcp add wsldu -- wsldu --mcp
+```
+
+Other clients: command `wsldu`, argument `--mcp`, transport stdio. The tools are `disk_overview`, `scan_folder`, `what_grew` and
+`propose_plan`. They read, and write one plan file (`~/wsldu-mcp-plan.json`). **No tool can delete, apply a plan or compact**: you review the
+plan as above. The agent sees folder and file names of what it scans, and sends them to its model.
+
 <details><summary>Plan format</summary>
 
 ```json

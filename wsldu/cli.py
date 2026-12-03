@@ -3,6 +3,7 @@ import argparse
 import json
 import locale
 import os
+import re
 import sys
 import time
 
@@ -51,6 +52,8 @@ def build_parser():
     mode.add_argument("--apply", metavar="PLAN", help=_("review a cleanup plan (e.g. written by an AI agent) item by item"))
     mode.add_argument("--update", action="store_true", help=_("update wsldu to the latest GitHub release"))
     mode.add_argument("--check-update", action="store_true", help=_("only check whether a new version exists"))
+    mode.add_argument("--mcp", action="store_true",
+                      help=_("MCP server for AI agents on stdin/stdout: it reads and proposes a plan, never deletes"))
     mode.add_argument("--install-skill", action="store_true",
                       help=_("install the AI agent skill (Claude Code: ~/.claude/skills/wsldu)"))
     p.add_argument("-y", "--yes", action="store_true",
@@ -261,6 +264,9 @@ def main(argv=None):
         cache.clear()
         print(_("{n} snapshot(s) deleted.", n=history.clear()))
         return
+    if args.mcp:
+        from . import mcp
+        return mcp.serve()
     if args.install_skill:
         return install_skill()
     if args.apply:
@@ -298,6 +304,8 @@ def main(argv=None):
         print(msg)
         sys.exit(0 if ok else 1)
 
+    if re.match(r"[A-Za-z]:[\\/]", args.path) and core.is_wsl():             # typed in a Windows terminal
+        args.path = core.wslpath(args.path) or args.path
     root = os.path.abspath(os.path.expanduser(args.path))
     if not os.path.isdir(root):
         sys.exit("wsldu: " + _("{path} is not a folder", path=root))

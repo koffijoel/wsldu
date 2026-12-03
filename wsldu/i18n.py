@@ -155,7 +155,7 @@ def _windows_lang():
     try:
         out = subprocess.run(
             ["reg.exe", "query", r"HKCU\Control Panel\International", "/v", "LocaleName"],
-            capture_output=True, timeout=3).stdout.decode("ascii", "ignore")
+            capture_output=True, timeout=3, stdin=subprocess.DEVNULL).stdout.decode("ascii", "ignore")
     except (OSError, subprocess.SubprocessError):
         return None
     for line in out.splitlines():
