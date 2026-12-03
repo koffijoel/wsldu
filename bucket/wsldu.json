@@ -1,0 +1,19 @@
+{
+    "version": "1.13.0",
+    "description": "Find what fills your WSL disk, clean it up, and give the space back to Windows (compact ext4.vhdx).",
+    "homepage": "https://koffijoel.github.io/wsldu/",
+    "license": "MIT",
+    "notes": [
+        "wsldu runs inside your default WSL 2 distribution, which needs python3.",
+        "Another distribution: set WSLDU_DISTRO to its name."
+    ],
+    "url": "https://github.com/koffijoel/wsldu/releases/download/v1.13.0/wsldu-windows.zip",
+    "hash": "d87a9ccfed50a5cadafda57944e7360182fb2251f8853bec553bdd7fc38da3c4",
+    "bin": "wsldu.cmd",
+    "checkver": {
+        "github": "https://github.com/koffijoel/wsldu"
+    },
+    "autoupdate": {
+        "url": "https://github.com/koffijoel/wsldu/releases/download/v$version/wsldu-windows.zip"
+    }
+}
