@@ -26,7 +26,7 @@ Answer "what grew?", scan faster, undo mistakes.
 
 Every distro, alerts, MCP, more tools, installation from Windows.
 
-- [ ] [#9](https://github.com/koffijoel/wsldu/issues/9) **Estimate and clean every distro, not only the current one**: gain estimate for each distro
+- [x] [#9](https://github.com/koffijoel/wsldu/issues/9) **Estimate and clean every distro, not only the current one**: gain estimate for each distro
 - [ ] [#10](https://github.com/koffijoel/wsldu/issues/10) **Low disk space alert**: Windows notification under a threshold
 - [ ] [#11](https://github.com/koffijoel/wsldu/issues/11) **MCP server for AI agents**: read the report, submit a plan
 - [ ] [#12](https://github.com/koffijoel/wsldu/issues/12) **Support Podman and more AI model caches**: Podman, LM Studio, PyTorch...

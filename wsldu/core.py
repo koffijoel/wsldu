@@ -886,6 +886,69 @@ def last_compaction(localappdata_lin):
         return None
 
 
+def _wsl(*args, timeout=20):
+    """(return code, output) of wsl.exe. Its own messages are UTF-16, those of Linux commands UTF-8."""
+    exe = win_exe("wsl.exe")
+    if not exe:
+        return 127, ""
+    try:
+        p = subprocess.run([exe, *args], capture_output=True, timeout=timeout, cwd="/", stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return 1, ""
+    return p.returncode, p.stdout.decode("utf-16-le" if b"\0" in p.stdout else "utf-8", "replace").replace("\r", "").replace("\ufeff", "")
+
+
+def running_distros():
+    """Names of the running distros. Listing them starts nothing."""
+    rc, out = _wsl("-l", "--running", "-q")
+    return {line.strip() for line in out.splitlines() if line.strip()} if rc == 0 else set()
+
+
+def _used_in(name):
+    """Bytes used on / in another distro. STARTS the distro when it is stopped: see estimate()."""
+    rc, out = _wsl("-d", name, "-e", "df", "-kP", "/", timeout=60)          # POSIX options: BusyBox has them too
+    m = re.search(r"\s\d+\s+(\d+)\s+\d+\s+\d+%\s+/\s*$", out)
+    return int(m.group(1)) * 1024 if rc == 0 and m else None
+
+
+_measured = {}                 # distro -> (used, time): kept when it stops again
+
+
+def add_estimates(disks):
+    """Space used in the other distros: asked to the running ones, last known value for the stopped ones."""
+    others = [d for d in disks if d["kind"] == "distro" and not d["current"]]
+    running = running_distros() if others else set()
+    for d in disks:
+        d["state"] = None if d["kind"] != "distro" else "running" if d["current"] or d["name"] in running else "stopped"
+
+    def ask(d):
+        used = _used_in(d["name"])
+        if used is not None:
+            _measured[d["name"]] = (used, time.time())
+    threads = [threading.Thread(target=ask, args=(d,), daemon=True) for d in others if d["state"] == "running"]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(65)
+    for d in others:
+        if d["name"] in _measured:
+            d["used"], d["measured"] = _measured[d["name"]]
+            d["reclaimable"] = max(d["size"] - d["used"], 0)
+
+
+def estimate(info, name):
+    """The user asked for it: start this distro if needed and measure it. Returns (ok, message)."""
+    d = next((d for d in info.get("disks", []) if d["name"] == name and d["kind"] == "distro"), None)
+    if d is None:
+        return False, _("No virtual disk found.")
+    used = shutil.disk_usage("/").used if d["current"] else _used_in(name)
+    if used is None:
+        return False, _("Could not read the space used in {name}.", name=name)
+    _measured[name] = (used, time.time())
+    return True, _("{name}: Linux uses {used}, about {rec} can be given back to Windows.", name=name, used=human(used),
+                   rec=human(max(d["size"] - used, 0)))
+
+
 def windows_info():
     """Everything the VHDX tab needs. Returns a dict; 'error' is set when unavailable."""
     if not is_wsl():
@@ -920,6 +983,7 @@ def windows_info():
                         reclaimable=max(size - used, 0) if cur else None,
                         drive=d["path"][:2].upper(), drive_free=free, drive_total=total))
     res.sort(key=lambda d: (not d["current"], d["kind"] == "docker", -d["size"]))
+    add_estimates(res)
     lad = info.get("localappdata")
     info.update(disks=res, error="", localappdata_lin=_linux_path(lad) if lad else None)
     info["last"] = last_compaction(info["localappdata_lin"])
@@ -1163,6 +1227,10 @@ def compact(info, paths=None, silent=False):
     if not disks:
         return False, _("No virtual disk found.")
     fstrim()
+    running = running_distros() if any(d.get("kind") == "distro" and not d.get("current") for d in disks) else set()
+    for d in disks:                                           # a stopped distro is not started just for that
+        if d.get("kind") == "distro" and not d.get("current") and d["name"] in running:
+            _wsl("-d", d["name"], "-u", "root", "-e", "fstrim", "-v", "/", timeout=600)
     log = _work_dir(info)[1] + "\\last-compact.json"
     if _task_usable(info, paths, silent):
         rc, out = _capture(shlex.join([win_exe("schtasks.exe") or "schtasks.exe", "/run", "/tn", TASK_NAME]), 60)
@@ -1288,7 +1356,7 @@ def print_report(data):
         print("  " + w["error"])
     for v in w.get("disks", []):
         print(f"  {human(v['size']):>10}  {v['name']:<30} {v['win']}")
-        if v["current"]:
+        if v.get("reclaimable") is not None:
             print("  " + _("{pad}used inside Linux: {used} -> ~{rec} can be reclaimed by compaction",
                            pad=" " * 12, used=human(v["used"]), rec=human(v["reclaimable"])))
     drives = {v["drive"]: v for v in w.get("disks", []) if v.get("drive_free") is not None}

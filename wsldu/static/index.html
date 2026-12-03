@@ -196,6 +196,7 @@ input.sel, input.selall { width: 16px; height: 16px; margin: 0; accent-color: va
 .disk .dp { font-family: var(--mono); font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .disk .ds { font-family: var(--mono); font-size: 18px; font-weight: 600; text-align: right; }
 .disk .gain { grid-column: 1 / -1; font-size: 13px; color: var(--accent); }
+.disk .gain.dim, .disk .gain .dim { color: var(--muted); }
 .disk .bar { grid-column: 1 / -1; height: 8px; margin-top: 8px; }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; padding: 0 16px 16px; }
 .explain { padding: 4px 20px 16px; font-size: 13.5px; max-width: 820px; }
@@ -984,9 +985,11 @@ async function viewDisks() {
     <div class="toolbar"><span class="title">${esc(t("WSL virtual disks (Windows side)"))}</span><div class="spacer"></div>
       <button class="btn" id="wref">${esc(t("Refresh"))}</button></div>
     <div class="disks">${w.disks.map((d) => `<div class="disk ${d.current ? "current" : ""}">
-      <div><div class="dn"><label><input type="checkbox" data-disk="${esc(d.win)}" ${DISKS.has(d.win) ? "checked" : ""}>${esc(d.name)}</label> ${d.current ? `<span class="tag regen">${esc(t("this distro"))}</span>` : ""}${d.kind === "docker" ? '<span class="tag root">Docker Desktop</span>' : ""}</div>
+      <div><div class="dn"><label><input type="checkbox" data-disk="${esc(d.win)}" ${DISKS.has(d.win) ? "checked" : ""}>${esc(d.name)}</label> ${d.current ? `<span class="tag regen">${esc(t("this distro"))}</span>` : ""}${d.kind === "docker" ? '<span class="tag root">Docker Desktop</span>' : ""}${d.state && !d.current ? `<span class="tag root">${esc(d.state === "running" ? t("running") : t("stopped"))}</span>` : ""}</div>
       <div class="dp">${esc(d.win)}</div></div><div class="ds">${esc(human(d.size))}</div>
-      ${d.current ? anatBar(d.used, d.reclaimable) + `<div class="gain">${esc(t("Linux uses {used} → about {rec} can be given back to Windows.", { used: human(d.used), rec: human(d.reclaimable) }))}</div>` : ""}
+      ${d.reclaimable != null ? anatBar(d.used, d.reclaimable) + `<div class="gain">${esc(t("Linux uses {used} → about {rec} can be given back to Windows.", { used: human(d.used), rec: human(d.reclaimable) }))}${d.state === "stopped" && d.measured ? ` <span class="dim">${esc(t("Measured on {date}", { date: new Date(d.measured * 1000).toLocaleString(B.lang, { dateStyle: "medium", timeStyle: "short" }) }))}</span>` : ""}</div>`
+        : d.state === "stopped" ? `<div class="gain dim">${esc(t("Gain unknown while the distro is stopped."))} <button class="btn" data-est="${esc(d.name)}" style="margin-left:8px">${esc(t("Start it to measure"))}</button></div>`
+        : `<div class="gain dim">${esc(d.kind === "docker" ? t("Gain unknown: wsldu cannot look inside the Docker Desktop disk.") : t("Gain unknown"))}</div>`}
       </div>`).join("") || `<div class="empty">${esc(t("No virtual disk found."))}</div>`}</div>
     <div class="note">${Object.values(drives).map((d) => esc(t("{drive}\\ free: {free} / {total}", { drive: d.drive, free: human(d.drive_free), total: human(d.drive_total) }))).join(" · ")}
       ${last ? " · " + esc(t("Last compaction: {date} ({rec} reclaimed)", { date: String(last.date || "?").slice(0, 16).replace("T", " "), rec: human(last.reclaimed) })) : ""}
@@ -1010,6 +1013,12 @@ async function viewDisks() {
     </div></div>`;
   $("#wref").onclick = (e) => busy(e.currentTarget, async () => { await loadWindows(true); load(); });
   $("#fstrim").onclick = (e) => busy(e.currentTarget, async () => outputBox(await api("/api/fstrim", {})));
+  view().querySelectorAll("[data-est]").forEach((b) => b.onclick = async () => {
+    const name = b.dataset.est;
+    if (!await confirmBox(t("Start {name} to measure it?", { name }), `<p>${esc(t("wsldu starts this distro, reads the space it uses, and leaves it. WSL stops it by itself when it is idle."))}</p>`, t("Start it to measure"), false)) return;
+    await busy(b, async () => { const r = await api("/api/windows/estimate", { name }); toast(r.message); if (r.ok) await loadWindows(true); });
+    load();
+  });
   const upd = () => { $("#c-int").disabled = $("#c-sil").disabled = !w.disks.some((d) => DISKS.has(d.win)); };
   view().querySelectorAll("[data-disk]").forEach((b) => b.onchange = () => { if (b.checked) DISKS.add(b.dataset.disk); else DISKS.delete(b.dataset.disk); upd(); });
   upd();

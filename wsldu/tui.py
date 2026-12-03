@@ -16,7 +16,7 @@ HELP = {
     2: "↑↓ move  Enter go to folder  space mark  d delete folder  ? help  q quit",
     3: "↑↓ move  d delete item  p prune menu  r refresh  ? help  q quit",
     4: "↑↓ move  Enter run cleanup  r measure again  ? help  q quit",
-    5: "c compact  s compact silently  t fstrim  i/u install/remove silent task  r refresh  q quit",
+    5: "c compact  s compact silently  e estimate a stopped distro  t fstrim  i/u install/remove silent task  r refresh  q quit",
     6: "↑↓ move  Enter go to folder  [ older scan  ] newer scan  r rescan  ? help  q quit",
     7: "↑↓ move  Enter restore  d delete for good  e empty the trash  ? help  q quit",
 }
@@ -512,7 +512,11 @@ class App:
             y += 1
             line = f" {human(d['size']):>10}  {d['name']:<30} {d['win']}"
             self.put(y, 0, line, curses.A_BOLD if d["current"] else 0)
-            if d["current"]:
+            if d.get("reclaimable") is None:
+                y += 1
+                stopped = d.get("state") == "stopped"
+                self.put(y, 14, _("↳ gain unknown: the distro is stopped (press e)") if stopped else _("↳ gain unknown"), curses.A_DIM)
+            else:
                 y += 1
                 self.put(y, 14, _("↳ used inside Linux: {used} → ~{rec} reclaimable by compaction",
                                   used=human(d["used"]), rec=human(d["reclaimable"])), self.color(2) | curses.A_BOLD)
@@ -652,6 +656,10 @@ class App:
             silent = k == ord("s")
             if self.ask(_("Compact now? WSL will be stopped (this session too).")):
                 self.windows_action(_("fstrim + compaction…"), lambda: core.compact(info, silent=silent))
+        elif k == ord("e"):
+            for d in [d for d in info["disks"] if d.get("state") == "stopped"]:
+                if self.ask(_("Start {name} to measure it?", name=d["name"])):
+                    self.windows_action(_("Measuring {name}…", name=d["name"]), lambda name=d["name"]: core.estimate(info, name))
         elif k == ord("i"):
             if self.ask(_("Install the silent compaction task (one UAC prompt)?")):
                 self.windows_action(_("Installing the task…"), lambda: core.install_task(info))

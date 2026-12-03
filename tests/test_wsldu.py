@@ -165,6 +165,62 @@ class CompactTest(unittest.TestCase):
         self.assertNotIn("-Paths", self.refused())
 
 
+class EstimateTest(unittest.TestCase):
+    def setUp(self):
+        i18n.set_lang("en")
+        core._measured.clear()
+        self.calls = []
+
+    def wsl(self, *args, timeout=0):
+        self.calls.append(args)
+        if args[:2] == ("-l", "--running"):
+            return 0, "Ubuntu\nAlpine\n"
+        return 0, "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sdd 1055762868 2097152 1000000000 1% /\n"
+
+    def disks(self):
+        return [dict(name=n, win="C:\\\\" + n, kind=k, size=10 << 30, current=n == "Ubuntu", used=None, reclaimable=None)
+                for n, k in (("Ubuntu", "distro"), ("Alpine", "distro"), ("Debian", "distro"), ("docker-desktop", "docker"))]
+
+    def started(self):
+        return [a[1] for a in self.calls if a[0] == "-d"]
+
+    def test_only_running_distros_are_asked(self):
+        from unittest import mock
+        disks = self.disks()
+        with mock.patch.object(core, "_wsl", self.wsl):
+            core.add_estimates(disks)
+            self.assertEqual(self.started(), ["Alpine"])
+            self.assertEqual([d["state"] for d in disks], ["running", "running", "stopped", None])
+            self.assertEqual([d["reclaimable"] for d in disks], [None, 8 << 30, None, None])
+            self.assertFalse(core.estimate(dict(disks=disks), "docker-desktop")[0])
+            self.assertFalse(core.estimate(dict(disks=disks), "nope")[0])
+            self.assertEqual(self.started(), ["Alpine"])
+            ok, msg = core.estimate(dict(disks=disks), "Debian")           # asked by the user
+            self.assertIn("8.0 GB", msg)
+            self.assertEqual(self.started(), ["Alpine", "Debian"])
+            again = self.disks()
+            core.add_estimates(again)                                       # stopped again: the measure is kept
+        self.assertEqual(again[2]["reclaimable"], 8 << 30)
+        self.assertEqual(self.started(), ["Alpine", "Debian", "Alpine"])
+
+    def test_compaction_does_not_start_distros(self):
+        from unittest import mock
+        with mock.patch.object(core, "_wsl", self.wsl), mock.patch.object(core, "fstrim"), \
+             mock.patch.object(core, "_work_dir", return_value=("/nonexistent", r"C:\w")), \
+             mock.patch.object(core, "write_script", return_value=("/x", r"C:\w\compact.ps1")), \
+             mock.patch.object(core, "_start_elevated", return_value=1):
+            core.compact(dict(disks=self.disks()))
+        self.assertEqual(self.started(), ["Alpine"])
+
+    def test_wsl_messages(self):
+        from unittest import mock
+        with mock.patch.object(core, "win_exe", return_value="/wsl.exe"), mock.patch.object(core.subprocess, "run") as run:
+            run.return_value = mock.Mock(returncode=0, stdout="Ubuntu\r\nMa distro\r\n".encode("utf-16-le"))
+            self.assertEqual(core.running_distros(), {"Ubuntu", "Ma distro"})
+            run.return_value = mock.Mock(returncode=-1, stdout="Aucune distribution\r\n".encode("utf-16-le"))
+            self.assertEqual(core.running_distros(), set())
+
+
 class DryRunTest(unittest.TestCase):
     INFO = dict(disks=[dict(name="A", win=r"C:\a.vhdx", size=10 << 30, reclaimable=4 << 30),
                        dict(name="B", win=r"C:\b.vhdx", size=5 << 30, reclaimable=None)],
