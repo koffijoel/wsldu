@@ -1,4 +1,5 @@
 """Unit and smoke tests (standard library only): python3 -m unittest discover -s tests"""
+import atexit
 import json
 import os
 import shutil
@@ -13,6 +14,9 @@ import warnings
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
+STATE = tempfile.mkdtemp()
+atexit.register(shutil.rmtree, STATE, ignore_errors=True)
+os.environ["XDG_STATE_HOME"] = STATE               # never touch the real scan history
 
 from wsldu import core, i18n  # noqa: E402
 
@@ -259,6 +263,91 @@ class ScannerTest(unittest.TestCase):
         self.assertNotIn(path, [n.path() for n in self.sc.regen])
 
 
+class HistoryTest(unittest.TestCase):
+    """Sizes are set by hand on the tree: no need to write real gigabytes."""
+    MB = 1 << 20
+
+    def setUp(self):
+        from wsldu import history
+        i18n.set_lang("en")
+        self.h = history
+        history.clear()
+
+    def tree(self, dirs, started):
+        """dirs: {relative path: size of the files directly inside, in MB}"""
+        sc = core.Scanner("/r")
+        sc.root, sc.done, sc.started = core.Node("/r", None, True), True, started
+        for rel, size in dirs.items():
+            node = sc.root
+            node.size += size * self.MB
+            for part in rel.split("/") if rel else []:
+                nxt = next((c for c in node.children if c.name == part), None)
+                if nxt is None:
+                    nxt = core.Node(part, node, True)
+                    node.children.append(nxt)
+                node = nxt
+                node.size += size * self.MB
+        return sc
+
+    def test_changes_add_up(self):
+        now = time.time()
+        self.assertTrue(self.h.save(self.tree({"": 50, "a/b": 100, "a/c": 100, "old/x": 70, "same": 30}, now - 100)))
+        sc = self.tree({"": 50, "a/b": 900, "a/c": 100, "same": 30, "fresh/x": 40, "fresh/y": 60}, now)
+        res = self.h.changes(sc)
+        got = [(i["path"], i["delta"] // self.MB, i["kind"]) for i in res["items"]]
+        self.assertEqual(got, [("/r/a/b", 800, "changed"), ("/r/fresh", 100, "new"), ("/r/old", -70, "gone")])
+        self.assertEqual(sum(i["delta"] for i in res["items"]), res["total"])
+
+    def test_own_scan_is_not_the_baseline(self):
+        sc = self.tree({"a": 50}, time.time())
+        self.h.save(sc)
+        self.assertIsNone(self.h.changes(sc)["since"])
+
+    def test_private_and_disabled(self):
+        from unittest import mock
+        with mock.patch.dict(os.environ, WSLDU_NO_HISTORY="1"):
+            self.assertFalse(self.h.save(self.tree({"a": 50}, 1000)))
+            self.assertFalse(self.h.changes(self.tree({"a": 50}, 2000))["enabled"])
+        self.assertEqual(self.h.times("/r"), [])
+        self.h.save(self.tree({"a": 50}, 1000))
+        name = os.path.join(self.h.folder(), os.listdir(self.h.folder())[0])
+        self.assertEqual(os.stat(name).st_mode & 0o777, 0o600)
+        self.assertEqual(os.stat(self.h.folder()).st_mode & 0o777, 0o700)
+
+    def test_limits(self):
+        from unittest import mock
+        day = 1_700_000_000
+        for i in range(12):                                   # 12 scans in one hour, then one a day earlier
+            self.h.save(self.tree({"a": 50}, day + i * 60))
+        self.h.save(self.tree({"a": 50}, day - 86400))
+        self.assertEqual(len(self.h.times("/r")), self.h.KEEP_RECENT + 1)
+        with mock.patch.object(self.h, "MAX_BYTES", 1):
+            self.h.prune()
+        self.assertEqual(self.h.times("/r"), [])
+        with mock.patch.object(self.h, "MAX_DIRS", 3):        # the smallest folders are left out, and it is known
+            self.h.save(self.tree({"a": 50, "b": 40, "c": 30, "d": 20}, 1000))
+            snap = self.h.load("/r", 1000)
+        self.assertEqual(sorted(snap["dirs"]), ["", "a", "b"])
+        self.assertGreater(snap["floor"], 30 * self.MB)
+
+    def test_since(self):
+        self.assertEqual(self.h.pick([300, 200, 100]), 300)
+        self.assertEqual(self.h.pick([300, 200, 100], 250), 200)
+        self.assertEqual(self.h.pick([300, 200, 100], 50), 100)
+        self.assertAlmostEqual(self.h.parse_since("7d"), time.time() - 7 * 86400, delta=5)
+        self.assertEqual(self.h.fmt_time(self.h.parse_since("2026-12-01")), "2026-12-01 23:59")
+        for bad in ("monday", "2026-13-01", ""):
+            with self.assertRaises(ValueError):
+                self.h.parse_since(bad)
+
+    def test_broken_snapshot(self):
+        self.h.save(self.tree({"a": 50}, 1000))
+        name = os.path.join(self.h.folder(), os.listdir(self.h.folder())[0])
+        with open(name, "wb") as f:
+            f.write(b"not gzip")
+        self.assertIn("Unreadable", self.h.changes(self.tree({"a": 50}, 2000))["error"])
+
+
 class WebTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -338,6 +427,24 @@ class WebTest(unittest.TestCase):
         self.assertFalse(os.path.exists(a) or os.path.exists(b))
         self.assertGreater(res["freed"], 0)
         self.assertEqual(res["results"][0]["key"], "p:" + a)
+
+    def test_growth(self):
+        res = self.call("/api/growth")
+        self.assertTrue(res["enabled"])
+        self.assertIsNone(res["since"])
+        self.assertIsNone(self.call("/api/growth?when=../../etc")["since"])
+
+    def test_update_button_only_for_single_file(self):
+        from unittest import mock
+        from wsldu import update
+        with mock.patch.object(update, "self_update") as su:
+            self.assertFalse(self.call("/api/state")["one_click"])
+            self.assertFalse(self.call("/api/update", {})["ok"])       # tests run from a checkout
+            su.assert_not_called()
+        with mock.patch.object(update, "one_click", return_value=True), \
+                mock.patch.object(update, "self_update", return_value=(False, "Checksum mismatch")):
+            self.assertFalse(self.call("/api/update", {})["restart"])  # failed: keep running, lock released
+            self.assertEqual(self.call("/api/update", {})["message"], "Checksum mismatch")
 
     def test_regen_and_big(self):
         self.assertTrue(self.call("/api/bigfiles")["items"])

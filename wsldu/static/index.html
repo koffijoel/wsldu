@@ -86,6 +86,8 @@ input.sel, input.selall { width: 16px; height: 16px; margin: 0; accent-color: va
 #selbar .selinfo { font-family: var(--mono); font-size: 13px; white-space: nowrap; }
 main { padding-bottom: 90px; }
 .rows-clean .row { grid-template-columns: 86px minmax(0, 1fr) auto; }
+.rows-grew .row { grid-template-columns: 96px 110px minmax(0, 1fr) 86px; }
+.num.up { color: var(--warn); } .num.down { color: var(--accent); }
 .num { font-family: var(--mono); font-size: 12.5px; text-align: right; white-space: nowrap; }
 .dim { color: var(--muted); }
 .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -127,6 +129,7 @@ main { padding-bottom: 90px; }
 
 .empty { padding: 36px; text-align: center; color: var(--muted); }
 .note { padding: 12px 16px; font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); }
+.warnbox.upd { margin: 0 0 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .warnbox { margin: 12px 16px; padding: 8px 12px; border-radius: 8px; background: var(--warn-soft); color: var(--warn); font-size: 13px; }
 
 .disks { display: grid; gap: 12px; padding: 16px; }
@@ -170,6 +173,8 @@ dialog .df { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 20
   .rows-regen .row > :nth-child(3) { display: none; }
   .rows-docker .row { grid-template-columns: 18px 64px minmax(0, 1fr) 30px; }
   .rows-docker .row > :nth-child(3) { display: none; }
+  .rows-grew .row { grid-template-columns: 84px minmax(0, 1fr); }
+  .rows-grew .row > :nth-child(2), .rows-grew .row > :nth-child(4) { display: none; }
   #selbar { left: 12px; right: 12px; transform: none; flex-wrap: wrap; }
   .disk { grid-template-columns: minmax(0, 1fr); }
   .disk .ds { text-align: left; }
@@ -275,7 +280,7 @@ async function busy(btn, fn) {
 // ---------------------------------------------------------------- state
 const TABS = [
   ["explorer", "Explorer"], ["big", "Big files"], ["regen", "Regenerable"],
-  ["docker", "Docker"], ["clean", "Cleanup"], ["disks", "Virtual disks"],
+  ["docker", "Docker"], ["clean", "Cleanup"], ["disks", "Virtual disks"], ["grew", "What grew"],
 ];
 if (B.plan) TABS.unshift(["plan", "AI plan"]);
 let tab = location.hash.slice(1) || (B.plan ? "plan" : "explorer");
@@ -321,13 +326,43 @@ function renderStatus() {
     : '<span class="spin"></span>' + esc(t("Scanning… {size} · {files} files", { size: human(sc.bytes), files: fmtInt(sc.files) }));
 }
 
+// Drawn only when something changes: poll() runs every few seconds and must not replace a button being used.
+let updShown = "", updating = false;
+function renderUpdate() {
+  const key = S.update ? S.update + S.one_click : "";
+  if (updating || key === updShown) return;
+  updShown = key;
+  const kw = { new: S.update, cur: S.version };
+  $("#update").innerHTML = !S.update ? "" : `<div class="warnbox upd"><span>${esc(S.one_click ? t("wsldu {new} is available (you have {cur}).", kw)
+    : t("wsldu {new} is available (you have {cur}): run `wsldu --update`.", kw))}</span>${S.one_click ? `<button class="btn" id="upd">${esc(t("Update and restart"))}</button>` : ""}</div>`;
+  if ($("#upd")) $("#upd").onclick = (e) => runUpdate(e.currentTarget);
+}
+
+async function runUpdate(btn) {
+  if (!await confirmBox(t("Update wsldu to {new}?", { new: S.update }),
+    `<p>${esc(t("The release is downloaded from GitHub and its checksum is verified. wsldu then restarts, this page reloads and the scan starts again."))}</p>`, t("Update and restart"), false)) return;
+  updating = true;
+  await busy(btn, async () => {
+    const r = await api("/api/update", {});
+    if (!r.restart) return outputBox(r);
+    $("#update").innerHTML = `<div class="warnbox upd"><span><span class="spin"></span>${esc(t("Restarting…"))}</span></div>`;
+    for (let i = 0; i < 60; i++) {
+      await new Promise((ok) => setTimeout(ok, 500));
+      try { if ((await api("/api/state")).version !== B.version) return location.reload(); } catch (e) { /* not back yet */ }
+    }
+    $("#update").innerHTML = `<div class="warnbox upd"><span>${esc(t("wsldu was updated but did not come back: run `wsldu --web` again."))}</span></div>`;
+    await new Promise(() => {});                        // keep this message
+  });
+  updating = false;
+}
+
 async function poll() {
   try {
     const wasDone = S && S.scan.done;
     S = await api("/api/state");
     renderStatus(); renderMeters();
-    $("#update").innerHTML = S.update ? `<div class="warnbox" style="margin:0 0 14px">${esc(t("wsldu {new} is available (you have {cur}): run `wsldu --update`.", { new: S.update, cur: S.version }))}</div>` : "";
-    if (!wasDone && S.scan.done && ["explorer", "big", "regen"].includes(tab)) load();
+    renderUpdate();
+    if (!wasDone && S.scan.done && ["explorer", "big", "regen", "grew"].includes(tab)) load();
   } catch (e) { $("#status").textContent = t("Connection lost: wsldu is not running anymore."); }
   setTimeout(poll, S && S.scan.done && !S.docker.loading ? 5000 : 1000);
 }
@@ -449,7 +484,7 @@ async function viewExplorer() {
   if (first && document.activeElement === document.body) first.focus({ preventScroll: true });
   wireSel(sel);
   view().querySelectorAll("[data-del]").forEach((b) => b.onclick = () => { const r = rows[b.dataset.del]; deletePath(r.path, r.size); });
-  $("#rescan").onclick = async () => { await api("/api/rescan", { path: S ? S.root : undefined }); cwd = null; load(); };
+  $("#rescan").onclick = async () => { await api("/api/rescan", { path: S ? S.root : undefined }); cwd = null; grewWhen = null; load(); };
 }
 
 async function viewBig() {
@@ -483,6 +518,33 @@ async function viewRegen() {
       <button class="icon" data-del="${i}" title="${esc(t("Delete"))}" aria-label="${esc(t("Delete"))}">${TRASH}</button></div>`).join("") || `<div class="empty">${esc(t("Nothing found."))}</div>`}</div></div>`;
   view().querySelectorAll("[data-del]").forEach((b) => b.onclick = () => { const r = d.items[b.dataset.del]; deletePath(r.path, r.size); });
   wireSel(sel);
+}
+
+let grewWhen = null;         // snapshot to compare with (null: the last one)
+const signed = (n) => (n >= 0 ? "+" : "-") + human(Math.abs(n));
+async function viewGrew() {
+  const d = await api("/api/growth" + (grewWhen ? "?when=" + grewWhen : ""));
+  if (d.pending) return view().innerHTML = pending(t("Available once the scan is finished…"));
+  const empty = (msg) => view().innerHTML = `<div class="panel"><div class="empty">${esc(msg)}</div></div>`;
+  if (!d.enabled) return empty(t("The scan history is disabled."));
+  if (!d.times.length) return empty(t("First scan of this folder: run it again later to see what grew."));
+  const date = (s) => new Date(s * 1000).toLocaleString(B.lang, { dateStyle: "medium", timeStyle: "short" });
+  const max = Math.max(1, ...d.items.map((r) => Math.abs(r.delta)));
+  view().innerHTML = `<div class="panel"><div class="toolbar"><span class="title">${d.since ? esc(t("{size} since {date}", { size: signed(d.total), date: date(d.since) })) : esc(t("What grew"))}</span>
+      <div class="spacer"></div><label class="selall-l">${esc(t("Compare with"))}
+      <select class="btn" id="gwhen">${d.times.map((s) => `<option value="${s}" ${s === d.since ? "selected" : ""}>${esc(date(s))}</option>`).join("")}</select></label></div>
+    ${d.error ? `<div class="warnbox">${esc(d.error)}</div>` : ""}
+    <div class="rows-grew">${d.items.map((r, i) => `<div class="row ${r.kind === "gone" ? "" : "click"}" data-i="${i}"${r.kind === "gone" ? "" : ' tabindex="0" role="link"'}>
+      <div class="num ${r.delta > 0 ? "up" : "down"}">${esc(signed(r.delta))}</div>
+      <div class="track"><div class="fill ${r.delta > 0 ? "big" : ""}" style="width:${Math.max(Math.abs(r.delta) / max * 100, 0.5).toFixed(1)}%"></div></div>
+      <div class="name mono" title="${esc(r.path)}">${esc(r.path)}${r.kind === "new" ? `<span class="tag unused">${esc(t("new"))}</span>` : r.kind === "gone" ? `<span class="tag root">${esc(t("gone"))}</span>` : ""}</div>
+      <div class="num dim">${esc(human(r.size))}</div></div>`).join("") || (d.error ? "" : `<div class="empty">${esc(t("No folder changed by {size} or more.", { size: human(10485760) }))}</div>`)}</div>
+    <div class="note">${esc(t("Each line counts only what is not already in another line. Snapshots stay on this machine."))}</div></div>`;
+  $("#gwhen").onchange = (e) => { grewWhen = e.target.value; load(); };
+  view().querySelectorAll(".row.click").forEach((el) => {
+    el.onclick = () => { cwd = d.items[el.dataset.i].path; tab = "explorer"; renderTabs(); load(); };
+    el.onkeydown = (e) => { if (e.key === "Enter") el.click(); };
+  });
 }
 
 const KIND = { container: "container", image: "image", volume: "volume", "build-cache": "build cache" };
@@ -636,7 +698,7 @@ async function viewPlan() {
   };
 }
 
-const VIEWS = { plan: viewPlan, explorer: viewExplorer, big: viewBig, regen: viewRegen, docker: viewDocker, clean: viewClean, disks: viewDisks };
+const VIEWS = { plan: viewPlan, explorer: viewExplorer, big: viewBig, regen: viewRegen, docker: viewDocker, clean: viewClean, disks: viewDisks, grew: viewGrew };
 async function load() {
   try { await (VIEWS[tab] || viewExplorer)(); }
   catch (e) { view().innerHTML = `<div class="panel"><div class="warnbox">${esc(e.message)}</div></div>`; }

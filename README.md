@@ -93,7 +93,8 @@ wsldu --check-update    # just tell me
 ```
 
 wsldu checks GitHub at most once a day, in the background, and shows a one-line notice when a
-new version exists. Set `WSLDU_NO_UPDATE_CHECK=1` to disable it. Releases are produced
+new version exists. The web UI also has a button that updates wsldu, restarts it and reloads the page
+(single-file install). Set `WSLDU_NO_UPDATE_CHECK=1` to disable it. Releases are produced
 automatically by CI for every version merged into `main`.
 
 ## Usage
@@ -104,15 +105,23 @@ sudo wsldu            # recommended: also sees /var/lib/docker, /root, other use
 wsldu ~/projects      # any folder
 wsldu --web           # the same tool in your browser
 wsldu --report        # text report;  --json for scripts;  --scan ~ to include folders
+wsldu --diff ~        # what grew since the last scan;  --since 7d or --since 2026-12-01
 wsldu --compact       # give the space back to Windows (see below)
 wsldu --doctor        # check the setup (--json for scripts); user names are masked, so you can paste it in an issue
 ```
 
 ### Terminal UI
 
-`1`-`6` or `Tab` switch tabs, arrows / `j` `k` move, `Enter` opens, `space` marks (multi-select),
+`1`-`7` or `Tab` switch tabs, arrows / `j` `k` move, `Enter` opens, `space` marks (multi-select),
 `d` deletes the current or marked items (always asks first), `r` rescans, `w` opens the web UI,
 `?` shows help, `q` quits.
+
+### What grew?
+
+Each scan of the terminal and web UIs, and each `wsldu --diff`, leaves a small snapshot of the folder sizes
+(10 MB and more) in `~/.local/state/wsldu/history`. The "What grew" tab compares the current scan with any of them. Snapshots never
+leave your machine, only you can read them, and the history is limited to 20 MB. `wsldu --clear-history`
+deletes it. Scans made with and without `sudo` are kept apart, because they do not see the same files.
 
 ### Web UI
 
@@ -264,6 +273,7 @@ not needed.
 | `WSLDU_PROJECTS` | Project roots used to map Docker objects to folders, separated by `:`. Default: `project:projects:src:code:dev:work:repos:git:workspace`. |
 | `WSLDU_THREADS` | Maximum number of scan threads. |
 | `WSLDU_NO_UPDATE_CHECK=1` | Disable the daily update check. |
+| `WSLDU_NO_HISTORY=1` | Do not record or read the scan history (same as `--no-history`). |
 
 ## Contributing
 

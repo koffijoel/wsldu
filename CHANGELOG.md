@@ -3,6 +3,15 @@
 All notable changes to wsldu. Versions follow [semver](https://semver.org); every version bump
 merged into `main` is released automatically (see `.github/workflows/release.yml`).
 
+## [1.5.0] - 2026-12-03
+
+- New: scan history. `wsldu --diff` and the "What grew" tab of both interfaces compare a scan with the last one or an
+  older one (`--since 2026-12-01`, `--since 7d`). Snapshots of the folder sizes stay on this machine, 20 MB at most;
+  `WSLDU_NO_HISTORY=1` or `--no-history` disables them, `--clear-history` deletes them
+  ([#5](https://github.com/koffijoel/wsldu/issues/5)).
+- New: when a release is available, the web UI has an "Update and restart" button: it updates wsldu (sha256 checked),
+  restarts the server and reloads the page. For the single-file install; the others still show the command to run.
+
 ## [1.4.0] - 2026-12-03
 
 - New: `wsldu --doctor` checks the setup (interop, versions, root, disks, task, Docker), one line per check with a

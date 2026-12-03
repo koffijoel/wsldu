@@ -101,7 +101,8 @@ wsldu --check-update    # dis-moi juste s'il y en a une
 ```
 
 wsldu interroge GitHub au plus une fois par jour, en arrière-plan, et affiche une ligne quand une
-nouvelle version existe. `WSLDU_NO_UPDATE_CHECK=1` désactive la vérification. La CI publie
+nouvelle version existe. L'interface web a aussi un bouton qui met wsldu à jour, le redémarre et recharge
+la page (installation en un seul fichier). `WSLDU_NO_UPDATE_CHECK=1` désactive la vérification. La CI publie
 automatiquement une release pour chaque nouvelle version fusionnée dans `main`.
 
 ## Utilisation
@@ -112,6 +113,7 @@ sudo wsldu            # recommandé : voit aussi /var/lib/docker, /root, etc.
 wsldu ~/projets       # n'importe quel dossier
 wsldu --web           # le même outil dans ton navigateur
 wsldu --report        # rapport texte ; --json pour les scripts ; --scan ~ pour inclure les dossiers
+wsldu --diff ~        # ce qui a grossi depuis la dernière analyse ; --since 7d ou --since 2026-12-01
 wsldu --compact       # rendre l'espace à Windows (voir plus bas)
 wsldu --doctor        # vérifier l'installation (--json pour les scripts) ; noms d'utilisateur masqués, à coller dans une issue
 ```
@@ -120,7 +122,7 @@ wsldu --doctor        # vérifier l'installation (--json pour les scripts) ; nom
 
 | Touche | Action |
 |---|---|
-| `1` à `6` ou `Tab` | changer d'onglet |
+| `1` à `7` ou `Tab` | changer d'onglet |
 | flèches, `j` / `k` | se déplacer |
 | `Entrée` | ouvrir |
 | `espace` | marquer (sélection multiple) |
@@ -129,6 +131,14 @@ wsldu --doctor        # vérifier l'installation (--json pour les scripts) ; nom
 | `r` | rescanner |
 | `?` | aide |
 | `q` | quitter |
+
+### Qu'est-ce qui a grossi ?
+
+Chaque analyse des interfaces terminal et web, et chaque `wsldu --diff`, laisse un petit relevé de la taille des
+dossiers (10 Mo et plus) dans `~/.local/state/wsldu/history`. L'onglet « Évolution » compare l'analyse en cours avec
+l'un d'eux. Les relevés ne quittent jamais ta machine, toi seul peux les lire, et l'historique est limité à 20 Mo.
+`wsldu --clear-history` le supprime. Les analyses faites avec et sans `sudo` sont séparées, car elles ne voient pas
+les mêmes fichiers.
 
 ### Interface web
 
@@ -293,6 +303,7 @@ le compactage est inutile.
 | `WSLDU_PROJECTS` | Dossiers racines des projets, séparés par `:`. Ils servent à rattacher les objets Docker à leur projet. |
 | `WSLDU_THREADS` | Nombre maximal de threads pour l'analyse. |
 | `WSLDU_NO_UPDATE_CHECK=1` | Désactiver la vérification quotidienne des mises à jour. |
+| `WSLDU_NO_HISTORY=1` | Ne pas enregistrer ni lire l'historique des analyses (comme `--no-history`). |
 
 ## Contribuer
 
