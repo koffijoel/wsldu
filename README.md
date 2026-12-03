@@ -48,7 +48,7 @@ I did that by hand a few times, then wrote **wsldu** so that nobody has to again
 | **Multi-select** | Tick (or shift+click) as many files, folders or Docker objects as you want, across folders, and delete them in one go. In the terminal: `space` to mark, `d` to delete. |
 | **Regenerable** | `node_modules`, `.venv`, `target`, `__pycache__`, `.next`, `.gradle`... with their age. Ambiguous names are verified (`target` needs a `Cargo.toml`/`pom.xml`, `.venv` a `pyvenv.cfg`). |
 | **Docker** | Images, containers, volumes and build cache, **mapped to the project folder** they belong to (compose labels, bind mounts, name guessing). |
-| **Cleanup** | ~30 one-click cleanups with their size: apt, journald, pip, npm, yarn, pnpm, uv, cargo, go, maven, gradle, Playwright, HuggingFace, VS Code Server, Docker prune... Each shows the exact command and a warning when it matters. |
+| **Cleanup** | ~30 one-click cleanups with their size: apt, journald, pip, npm, yarn, pnpm, uv, cargo, go, maven, gradle, Playwright, HuggingFace, PyTorch, Keras, VS Code Server, Docker and Podman prune... Each shows the exact command and a warning when it matters. |
 | **Virtual disks** | Every WSL and Docker Desktop `.vhdx`, its size on Windows, space used inside Linux, and **how much compaction will give back**. Compact in one click, interactively or silently. |
 | **AI plan** | An AI agent proposes what to delete, **you approve item by item**. |
 

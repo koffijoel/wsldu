@@ -155,6 +155,30 @@ class Helpers(unittest.TestCase):
         items = core.cleanup_items(d)
         self.assertEqual(len({i["id"] for i in items}), len(items))
 
+    def test_podman_and_model_caches(self):
+        from unittest import mock
+        d = core.Docker()
+        d.available = False
+        df = '[{"Type":"Images","RawReclaimable":2349819164},{"Type":"Containers","RawReclaimable":7}]'
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(core, "HOME", tmp), \
+             mock.patch.dict(os.environ, {"XDG_DATA_HOME": tmp + "/data"}), mock.patch.object(core, "has", return_value=True), \
+             mock.patch.object(core.subprocess, "run", return_value=mock.Mock(stdout=df)) as run:
+            self.assertEqual(core.podman_items(), [])
+            run.assert_not_called()                              # no storage: podman is not started, it would create one
+            for p in ("data/containers/storage", ".cache/torch/hub", ".keras/models", ".keras/datasets", ".lmstudio/models"):
+                os.makedirs(os.path.join(tmp, p))
+            items = {i["id"]: i for i in core.cleanup_items(d)}
+            self.assertEqual(items["podman-all-unused-images"]["size"], 2349819164)
+            self.assertTrue(items["podman-unused-volumes"]["warn"])
+            self.assertEqual(items["keras-models"]["cmd"], f"rm -rf {tmp}/.keras/models")
+            self.assertTrue(items["pytorch-models"]["warn"])
+            self.assertIsNone(items["lm-studio-models"]["cmd"])
+            run.return_value.stdout = "Error: broken"
+            self.assertEqual(core.podman_items(), [])
+            run.return_value.stdout = df
+            with mock.patch.object(core.os, "geteuid", return_value=os.geteuid() + 1):
+                self.assertEqual(core.podman_items(), [])        # sudo: not the same storage
+
 
 def _fields(s):
     import string

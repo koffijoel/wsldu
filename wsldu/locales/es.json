@@ -586,5 +586,12 @@
   "Same as the system": "Igual que el sistema",
   "Light, dark, or the choice of the system": "Claro, oscuro o el del sistema",
   "Installed with Scoop: run `scoop update wsldu` in Windows.": "Instalado con Scoop: ejecuta `scoop update wsldu` en Windows.",
-  "MCP server for AI agents on stdin/stdout: it reads and proposes a plan, never deletes": "servidor MCP para agentes de IA por stdin/stdout: lee y propone un plan, nunca elimina"
+  "MCP server for AI agents on stdin/stdout: it reads and proposes a plan, never deletes": "servidor MCP para agentes de IA por stdin/stdout: lee y propone un plan, nunca elimina",
+  "Podman: stopped containers": "Podman: contenedores detenidos",
+  "Podman: dangling images (<none>)": "Podman: imágenes huérfanas (<none>)",
+  "Podman: ALL unused images": "Podman: TODAS las imágenes no usadas",
+  "Podman: unused volumes": "Podman: volúmenes no usados",
+  "PyTorch models": "Modelos de PyTorch",
+  "Keras models": "Modelos de Keras",
+  "LM Studio models": "Modelos de LM Studio"
 }

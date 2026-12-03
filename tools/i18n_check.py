@@ -51,9 +51,9 @@ def py_strings():
 
 
 def cleanup_labels():
-    """cleanup_items only lists what exists on this machine: read every label from the source."""
+    """cleanup_items and podman_items only list what exists on this machine: read every label from the source."""
     src = read(os.path.join(ROOT, "wsldu", "core.py"))
-    start, end = src.index("def cleanup_items"), src.index("def measure_cleanup")
+    start, end = src.index("def podman_items"), src.index("def measure_cleanup")
     out = []
     for node in ast.walk(ast.parse(src[start:end])):
         if isinstance(node, ast.Tuple) and node.elts and isinstance(node.elts[0], ast.Constant) \

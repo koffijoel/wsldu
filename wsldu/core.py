@@ -692,6 +692,28 @@ def _slug(s):
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
 
 
+def podman_items():
+    """Podman without root, the usual setup in WSL. Never asked when it has no storage: the command would create one."""
+    store = os.path.join(os.environ.get("XDG_DATA_HOME") or expand("~/.local/share"), "containers", "storage")
+    try:
+        if not has("podman") or os.stat(store).st_uid != os.geteuid():      # with sudo, podman shows the storage of root
+            return []
+        out = subprocess.run(["podman", "system", "df", "--format", "json"], stdin=subprocess.DEVNULL,
+                             capture_output=True, text=True, timeout=30).stdout
+        size = {d["Type"]: int(d["RawReclaimable"]) for d in json.loads(out)}
+    except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError):
+        return []
+    return [dict(paths=[store], **it) for it in (
+        dict(label="Podman: stopped containers", size=size.get("Containers"),
+             cmd="podman container prune -f", warn="Removes every container that is not running."),
+        dict(label="Podman: dangling images (<none>)", size=None, cmd="podman image prune -f", warn=""),
+        dict(label="Podman: ALL unused images", size=size.get("Images"),
+             cmd="podman image prune -a -f", warn="They will have to be pulled / rebuilt again."),
+        # no size: recent versions keep the named volumes, 4.x removes them too
+        dict(label="Podman: unused volumes", size=None, cmd="podman volume prune -f", warn="POSSIBLE DATA LOSS (databases...)."),
+    )]
+
+
 def cleanup_items(docker):
     """Cleanup actions: dicts with id, label, paths, cmd, root, warn, size."""
     ds = {s["type"]: s["reclaimable"] for s in docker.summary}
@@ -708,6 +730,7 @@ def cleanup_items(docker):
             dict(label="Docker: unused volumes", size=ds.get("Local Volumes"),
                  cmd="docker volume prune -a -f", warn="POSSIBLE DATA LOSS (databases...)."),
         ]
+    items += podman_items()
     sys_items = [
         ("APT package cache (.deb)", ["/var/cache/apt/archives"], "apt-get clean", ""),
         ("systemd journal", ["/var/log/journal"], "journalctl --vacuum-size=100M", "Keeps 100 MB."),
@@ -742,6 +765,9 @@ def cleanup_items(docker):
         ("Puppeteer cache", ["~/.cache/puppeteer"], "rm -rf ~/.cache/puppeteer", ""),
         ("HuggingFace models", ["~/.cache/huggingface"], "rm -rf ~/.cache/huggingface",
          "Models will be downloaded again."),
+        ("PyTorch models", ["~/.cache/torch/hub"], "rm -rf ~/.cache/torch/hub", "Models will be downloaded again."),
+        ("Keras models", ["~/.keras/models"], "rm -rf ~/.keras/models", "Models will be downloaded again."),
+        ("LM Studio models", ["~/.lmstudio/models", "~/.cache/lm-studio/models"], None, "Explore it."),
         ("pre-commit cache", ["~/.cache/pre-commit"], "rm -rf ~/.cache/pre-commit", ""),
         ("node-gyp cache", ["~/.cache/node-gyp"], "rm -rf ~/.cache/node-gyp", ""),
         ("Trash", ["~/.local/share/Trash"], "rm -rf ~/.local/share/Trash/*", ""),
