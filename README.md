@@ -105,6 +105,7 @@ wsldu ~/projects      # any folder
 wsldu --web           # the same tool in your browser
 wsldu --report        # text report;  --json for scripts;  --scan ~ to include folders
 wsldu --compact       # give the space back to Windows (see below)
+wsldu --doctor        # check the setup (--json for scripts); user names are masked, so you can paste it in an issue
 ```
 
 ### Terminal UI
@@ -130,6 +131,7 @@ Options: `--port`, `--no-browser`, `--lang en|fr`. Stop it with the **Quit** but
 wsldu --compact             # asks for confirmation in an admin PowerShell window
 wsldu --compact --yes       # silent: no question, hidden window, Windows notification at the end
 wsldu --compact --disk Ubuntu   # only some disks (name or .vhdx path, repeatable)
+wsldu --compact --dry-run   # show the disks, the estimated gain and what will stop; change nothing
 ```
 
 What happens:

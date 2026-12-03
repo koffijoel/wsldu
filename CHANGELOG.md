@@ -3,6 +3,16 @@
 All notable changes to wsldu. Versions follow [semver](https://semver.org); every version bump
 merged into `main` is released automatically (see `.github/workflows/release.yml`).
 
+## [1.4.0] - 2026-12-03
+
+- New: `wsldu --doctor` checks the setup (interop, versions, root, disks, task, Docker), one line per check with a
+  hint, exit code 1 on error, `--json` for scripts. User names are masked
+  ([#2](https://github.com/koffijoel/wsldu/issues/2)).
+- New: `wsldu --compact --dry-run` shows the disks, the estimated gain, the method and what will stop, and changes
+  nothing ([#3](https://github.com/koffijoel/wsldu/issues/3)).
+- The backup advice is now shown in the command line, the terminal and web UIs and the PowerShell window.
+- Fixed: Docker Desktop, closed during compaction, was not restarted when `--disk` left its disk out.
+
 ## [1.3.3] - 2026-12-03
 
 - Fixed: when the UAC prompt is refused, the command shown to run by hand now targets only the disks

@@ -20,6 +20,8 @@ def build_parser():
                  "  wsldu --report         text report (add --json for scripts)\n"
                  "  wsldu --compact        compact the virtual disks (asks for confirmation)\n"
                  "  wsldu --compact --yes  silent compaction\n"
+                 "  wsldu --compact --dry-run  show what compaction would do, change nothing\n"
+                 "  wsldu --doctor         check the setup (output safe to paste in an issue)\n"
                  "  wsldu --install-task   one UAC prompt now, no prompt ever after\n"
                  "  wsldu --apply plan.json  review what an AI agent proposes to delete\n"
                  "  wsldu --update         update to the latest release"),
@@ -30,6 +32,7 @@ def build_parser():
     mode.add_argument("--report", action="store_true", help=_("print a report and exit"))
     mode.add_argument("--compact", action="store_true",
                       help=_("fstrim + compact the WSL / Docker Desktop virtual disks on Windows"))
+    mode.add_argument("--doctor", action="store_true", help=_("check the setup; user names are masked in the output"))
     mode.add_argument("--install-task", action="store_true",
                       help=_("install the Windows scheduled task used for prompt-free silent compaction"))
     mode.add_argument("--uninstall-task", action="store_true", help=_("remove that scheduled task"))
@@ -42,7 +45,9 @@ def build_parser():
                    help=_("with --compact: silent mode, no confirmation and hidden window"))
     p.add_argument("--disk", action="append", metavar="NAME",
                    help=_("with --compact: only this distro name or .vhdx path (repeatable)"))
-    p.add_argument("--json", action="store_true", help=_("with --report: JSON output"))
+    p.add_argument("--dry-run", action="store_true",
+                   help=_("with --compact: show what would happen and change nothing"))
+    p.add_argument("--json", action="store_true", help=_("with --report or --doctor: JSON output"))
     p.add_argument("--scan", metavar="PATH", help=_("with --report: also scan PATH (folders, big files, regenerable)"))
     p.add_argument("--plan", metavar="PLAN", help=_("with --web: open a cleanup plan for review"))
     p.add_argument("--host", default="127.0.0.1", help=_("with --web: address to bind (default: 127.0.0.1)"))
@@ -64,18 +69,48 @@ def _windows_or_exit():
     return info
 
 
+def print_plan(plan):
+    print(_("Dry run: nothing is stopped, written or trimmed."))
+    print("\n" + _("Virtual disks:"))
+    for d in plan["disks"]:
+        gain = _("about {rec} to reclaim", rec=core.human(d["reclaimable"])) if d.get("reclaimable") is not None \
+            else _("gain unknown: run wsldu from that distro to estimate it")
+        print(f"  {core.human(d['size']):>10}  {d['name']:<30} {d['win']}\n{'':>14}{gain}")
+    print("\n" + _("Method: {m}", m=plan["method"]))
+    print(_("WSL will be stopped: every distro, terminal, editor session and container."))
+    print(_("Docker Desktop will be closed and restarted.") if plan["docker"] else _("Docker Desktop is not running."))
+    print({"none": _("Prompt: none (scheduled task)."),
+           "uac": _("Prompt: one UAC prompt, then no question."),
+           "uac+confirm": _("Prompt: one UAC prompt, then a confirmation in a PowerShell window.")}[plan["prompt"]])
+    print(_("Back up important data first: the virtual disk files are modified."))
+
+
+def cmd_doctor(args):
+    from . import doctor
+    res = doctor.checks()
+    if args.json:
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+    else:
+        doctor.print_checks(res)
+    sys.exit(1 if any(c["status"] == doctor.ERROR for c in res) else 0)
+
+
 def cmd_compact(args):
     info = _windows_or_exit()
-    disks = [d for d in info["disks"] if not args.disk or d["name"] in args.disk or d["win"] in args.disk]
+    disks = core.select_disks(info, args.disk)
     if not disks:
         sys.exit("wsldu: " + _("No virtual disk found."))
+    paths = [d["win"] for d in disks] if args.disk else None
+    if args.dry_run:
+        return print_plan(core.compact_plan(info, paths=paths, silent=args.yes))
     print(_("Virtual disks:"))
     for d in disks:
         print(f"  {core.human(d['size']):>10}  {d['name']:<30} {d['win']}")
     if not args.yes:
         print("\n" + _("WSL (and this terminal) will be stopped during the compaction."))
+        print(_("Back up important data first: the virtual disk files are modified."))
     print("\n$ fstrim -av", flush=True)
-    ok, msg = core.compact(info, paths=[d["win"] for d in disks] if args.disk else None, silent=args.yes)
+    ok, msg = core.compact(info, paths=paths, silent=args.yes)
     print(("" if ok else "wsldu: ") + msg)
     sys.exit(0 if ok else 1)
 
@@ -107,7 +142,10 @@ def main(argv=None):
     pre.add_argument("--lang")
     known, _rest = pre.parse_known_args(argv)
     i18n.detect(known.lang)
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.dry_run and not args.compact:
+        parser.error(_("--dry-run only works with --compact"))
 
     if args.list_langs:
         for code, name in i18n.available().items():
@@ -137,6 +175,8 @@ def main(argv=None):
             core.print_report(data)
             _update_notice()
         return
+    if args.doctor:
+        return cmd_doctor(args)
     if args.compact:
         return cmd_compact(args)
     if args.install_task or args.uninstall_task:

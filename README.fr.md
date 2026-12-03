@@ -113,6 +113,7 @@ wsldu ~/projets       # n'importe quel dossier
 wsldu --web           # le même outil dans ton navigateur
 wsldu --report        # rapport texte ; --json pour les scripts ; --scan ~ pour inclure les dossiers
 wsldu --compact       # rendre l'espace à Windows (voir plus bas)
+wsldu --doctor        # vérifier l'installation (--json pour les scripts) ; noms d'utilisateur masqués, à coller dans une issue
 ```
 
 ### Interface terminal
@@ -147,6 +148,7 @@ Options : `--port`, `--no-browser`, `--lang en|fr`. Pour l'arrêter : bouton **Q
 wsldu --compact                 # demande confirmation dans une fenêtre PowerShell admin
 wsldu --compact --yes           # silencieux : aucune question, fenêtre cachée, notification Windows à la fin
 wsldu --compact --disk Ubuntu   # seulement certains disques (nom ou chemin .vhdx, répétable)
+wsldu --compact --dry-run       # montrer les disques, le gain estimé et ce qui sera arrêté ; ne rien changer
 ```
 
 Ce qui se passe :
