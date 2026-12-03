@@ -181,7 +181,7 @@ def page(lang):
 <meta name="description" content="{e(t["desc"])}">
 <meta property="og:title" content="{e(t["title"])}">
 <meta property="og:description" content="{e(t["desc"])}">
-<meta property="og:image" content="https://koffijoel.github.io/wsldu/img/en-disks.png">
+<meta property="og:image" content="https://koffijoel.github.io/wsldu/img/en-home.png">
 <link rel="alternate" hreflang="en" href="https://koffijoel.github.io/wsldu/">
 <link rel="alternate" hreflang="fr" href="https://koffijoel.github.io/wsldu/fr/">
 <link rel="icon" href="{img}favicon.svg" type="image/svg+xml">
@@ -210,7 +210,7 @@ def page(lang):
   <div class="oneliner"><code>{e(INSTALL)}</code>{copy_btn}</div>
   <div class="window">
     <div class="win-bar"><i></i><i></i><i></i><span>localhost:8765 · wsldu --web</span></div>
-    <img src="{img}{lang}-disks.png" alt="wsldu web UI, virtual disks tab" width="1280" height="860">
+    <img src="{img}{lang}-home.png" alt="wsldu web UI, overview" width="1280" height="860">
   </div>
 </div></section>
 

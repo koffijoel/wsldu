@@ -587,6 +587,7 @@ class App:
     def draw_help(self):
         lines = [
             _("wsldu {v} — WSL disk space analyzer", v=core.__version__),
+            "https://github.com/" + core.REPO,
             "",
             _("1-7 / Tab    switch tab"),
             _("↑↓ PgUp PgDn Home End (or j/k)   move"),

@@ -16,7 +16,7 @@ Terminal UI · local web UI · Docker aware · one-click VHDX compaction · AI-a
 
 [Website](https://koffijoel.github.io/wsldu/) · [Install](#install) · [Usage](#usage) · [Compaction](#giving-the-space-back-to-windows) · [AI mode](#ai-mode-the-agent-proposes-you-decide) · [Support](https://www.patreon.com/koffijoel) · [Français](README.fr.md)
 
-<img src="docs/img/en-disks.png" alt="wsldu web UI: virtual disks tab" width="860">
+<img src="docs/img/en-home.png" alt="wsldu web UI: overview" width="860">
 
 </div>
 
@@ -131,6 +131,9 @@ deletes it. Scans made with and without `sudo` are kept apart, because they do n
 - Each run creates a random access token that is part of the URL.
 - The `Host` header is checked, which blocks DNS-rebinding attacks.
 - It uses only the Python standard library: no framework, no CDN.
+
+The overview shows what can be given back to Windows, 30 days of history and what grew. The explorer has a map, a list and the
+biggest files. `Ctrl+K` searches pages and folders, `Ctrl+B` folds the menu. It also works on a phone-sized window.
 
 Options: `--port`, `--no-browser`, `--lang en|fr`. Stop it with the **Quit** button or `Ctrl+C`.
 

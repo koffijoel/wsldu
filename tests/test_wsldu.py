@@ -340,6 +340,22 @@ class HistoryTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.h.parse_since(bad)
 
+    def test_disk_points(self):
+        now = time.time()
+        for t, used in ((now - 86400 * 40, 1), (now - 86400, 2), (now - 1, 3), (now, 4)):
+            self.h.record_disk(used, 10, now=t)
+        self.assertEqual([p[1] for p in self.h.disk_points()][-1], 4)
+        self.assertNotIn(1, [p[1] for p in self.h.disk_points(days=30)])
+        self.h.clear()
+        self.assertEqual(self.h.disk_points(), [])
+
+    def test_folder_delta(self):
+        self.h.save(self.tree({"a": 50, "b": 50}, 1000))
+        sc = self.tree({"a": 90, "b": 51, "c": 40}, 2000)
+        snap = self.h.last_snapshot(sc)
+        got = {c.name: self.h.delta(sc, snap, c.path(), c.size) // self.MB for c in sc.root.children}
+        self.assertEqual(got, {"a": 40, "b": 0, "c": 40})
+
     def test_broken_snapshot(self):
         self.h.save(self.tree({"a": 50}, 1000))
         name = os.path.join(self.h.folder(), os.listdir(self.h.folder())[0])
@@ -404,6 +420,14 @@ class WebTest(unittest.TestCase):
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/?t={self.state.token}", timeout=5) as r:
             html = r.read().decode()
         self.assertIn("window.BOOT", html)
+        self.assertIn('"repo": "https://github.com/', html)
+
+    def test_update_check_is_on_demand(self):
+        from unittest import mock
+        from wsldu import update
+        with mock.patch.object(update, "self_update", return_value=(True, "up to date")) as su:
+            self.assertEqual(self.call("/api/update/check", {}), {"ok": True, "message": "up to date"})
+        su.assert_called_once_with(check_only=True)
 
     def test_tree_and_delete(self):
         st = self.call("/api/state")
@@ -411,6 +435,9 @@ class WebTest(unittest.TestCase):
         tree = self.call("/api/tree?path=" + self.tmp + "/proj")
         names = {c["name"] for c in tree["children"]}
         self.assertIn("node_modules", names)
+        top = self.call("/api/tree?path=" + self.tmp)
+        self.assertIn("big.bin", [k["name"] for c in top["children"] if c["name"] == "proj" for k in c["kids"]])
+        self.assertIn("points", self.call("/api/diskhistory"))
         res = self.call("/api/delete", {"path": self.tmp + "/proj/node_modules"})
         self.assertTrue(res["ok"], res)
         res = self.call("/api/delete", {"path": "/etc"})

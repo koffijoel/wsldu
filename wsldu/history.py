@@ -78,6 +78,22 @@ def _make_folder(path, owner):
         os.chown(path, *owner, follow_symlinks=False)
 
 
+def _write(name, data):
+    """Atomic, private (0600) write in the history folder."""
+    owner, where = _owner(), folder()
+    _make_folder(where, owner)
+    fd, tmp = tempfile.mkstemp(prefix=".tmp-", dir=where)                # mode 0600
+    try:
+        with os.fdopen(fd, "wb") as f:
+            if owner:
+                os.fchown(f.fileno(), *owner)
+            f.write(data)
+        os.replace(tmp, os.path.join(where, name))
+    except OSError:
+        os.unlink(tmp)
+        raise
+
+
 def _big_dirs(root):
     """{path relative to root: size} of the folders of MIN_DIR or more."""
     dirs, stack = {}, [("", root)]
@@ -94,7 +110,6 @@ def save(scanner):
     """Record a finished scan. Never raises: the history must not break a scan."""
     if not enabled() or not scanner.done:
         return False
-    tmp = None
     try:
         dirs, floor = _big_dirs(scanner.root), MIN_DIR
         if len(dirs) > MAX_DIRS:
@@ -102,25 +117,12 @@ def save(scanner):
             floor = max(MIN_DIR, top[MAX_DIRS][1] + 1)        # every folder of this size or more is recorded
             dirs = {k: v for k, v in top[:MAX_DIRS] if v >= floor or not k}
         data = dict(v=1, root=scanner.root_path, time=int(scanner.started), floor=floor, dirs=dirs)
-        owner, where = _owner(), folder()
-        _make_folder(where, owner)
-        fd, tmp = tempfile.mkstemp(prefix=".tmp-", dir=where)                # mode 0600
-        with os.fdopen(fd, "wb") as f:
-            if owner:
-                os.fchown(f.fileno(), *owner)
-            f.write(gzip.compress(json.dumps(data, separators=(",", ":")).encode(), 6))
-        os.replace(tmp, os.path.join(where, f"{_key(scanner.root_path)}-{data['time']}.json.gz"))
-        tmp = None
+        _write(f"{_key(scanner.root_path)}-{data['time']}.json.gz",
+               gzip.compress(json.dumps(data, separators=(",", ":")).encode(), 6))
         prune()
         return True
     except (OSError, ValueError):
         return False
-    finally:
-        if tmp:
-            try:
-                os.unlink(tmp)
-            except OSError:
-                pass
 
 
 def prune():
@@ -143,7 +145,40 @@ def clear():
     files = _files()
     for _k, _t, path, _s in files:
         os.unlink(path)
+    if os.path.exists(_disk_file()):
+        os.unlink(_disk_file())
     return len(files)
+
+
+# ---------------------------------------------------------------- virtual disk: space used inside Linux and .vhdx size
+
+
+def _disk_file():
+    return os.path.join(folder(), "disk-" + hashlib.sha256(core.DISTRO.encode()).hexdigest()[:16] + ".json")
+
+
+def disk_points(days=None):
+    """[[time, used, size]], oldest first, one per day at most."""
+    if not enabled():
+        return []
+    try:
+        with open(_disk_file(), encoding="utf-8") as f:
+            points = [[int(t), int(u), int(s)] for t, u, s in json.load(f)]
+    except (OSError, ValueError, TypeError):
+        return []
+    return [p for p in points if days is None or p[0] >= time.time() - days * DAY]
+
+
+def record_disk(used, size, now=None):
+    """Keep the last measure of each day. Never raises."""
+    if not enabled():
+        return
+    now = int(now or time.time())
+    points = [p for p in disk_points() if time.localtime(p[0])[:3] != time.localtime(now)[:3]]
+    try:
+        _write(os.path.basename(_disk_file()), json.dumps((points + [[now, int(used), int(size)]])[-400:]).encode())
+    except OSError:
+        pass
 
 
 # ---------------------------------------------------------------- compare
@@ -210,6 +245,23 @@ def compare(scanner, snap):
         add(rel, own, node.size, "changed")
     items.sort(key=lambda i: -i["delta"])
     return dict(since=snap["time"], total=scanner.root.size - old[""], floor=floor, items=items)
+
+
+def last_snapshot(scanner):
+    """The snapshot before this scan, or None."""
+    when = pick(times(scanner.root_path, before=scanner.started)) if enabled() else None
+    try:
+        return load(scanner.root_path, when) if when is not None else None
+    except (OSError, EOFError, ValueError):
+        return None
+
+
+def delta(scanner, snap, path, size):
+    """Change of one folder since a snapshot (0 when it is too small to be known)."""
+    old = snap["dirs"].get(os.path.relpath(path, scanner.root_path))
+    if old is None:
+        return size if size >= max(snap["floor"], MIN_DIR) + MIN_DIR else 0
+    return size - old if abs(size - old) >= MIN_DIR else 0
 
 
 def changes(scanner, when=None, since=None):
