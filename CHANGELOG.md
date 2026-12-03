@@ -3,7 +3,7 @@
 All notable changes to wsldu. Versions follow [semver](https://semver.org); every version bump
 merged into `main` is released automatically (see `.github/workflows/release.yml`).
 
-## [Unreleased]
+## [1.3.3] - 2026-12-03
 
 - Fixed: when the UAC prompt is refused, the command shown to run by hand now targets only the disks
   that were selected (`--disk`). It used to select every disk. It always asks for confirmation
