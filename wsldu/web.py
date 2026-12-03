@@ -18,7 +18,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, core, history, i18n, trash, update
+from . import __version__, cache, core, history, i18n, trash, update
 from . import plan as plan_mod
 from .i18n import _
 
@@ -38,7 +38,8 @@ class State:
         self.plan_path = plan_path
         self.plan = None
         self.plan_items = None
-        self.scanner = core.Scanner(root).start(history.save)
+        self.scan_lock = threading.Lock()
+        self._scanner = cache.start(root)
         trash.purge_expired_async()
         self.docker = core.Docker()
         if os.environ.get("WSLDU_DEMO_WINDOWS"):
@@ -51,6 +52,13 @@ class State:
         self.win_lock = threading.Lock()
         self.token = os.environ.pop(RESUME, "") or secrets.token_urlsafe(18)
         self.busy = threading.Lock()          # one destructive action at a time
+
+    @property
+    def scanner(self):
+        """The scan to show: an earlier result until the new one is finished."""
+        with self.scan_lock:
+            self._scanner = cache.current(self._scanner)
+            return self._scanner
 
     # ---- data
     def summary(self):
@@ -163,7 +171,8 @@ class State:
     # ---- actions
     def act(self, name, body):
         if name == "rescan":
-            self.scanner = core.Scanner(body.get("path") or self.scanner.root_path).start(history.save)
+            sc = self.scanner
+            self._scanner = cache.start(body.get("path") or sc.root_path, previous=sc)
             return dict(ok=True)
         if name == "lang":
             i18n.set_lang(body.get("lang"))
@@ -196,8 +205,10 @@ class State:
             path = os.path.abspath(str(body.get("path") or ""))
             if not self.scanner.contains(path):
                 return dict(ok=False, message=_("Refused: {path} is outside the scanned folder.", path=path))
-            node = self.scanner.exact(path)
-            ok, msg, trashed = trash.remove(path, node.size if node else None, permanent=bool(body.get("permanent")))
+            size, problem = cache.check(self.scanner, path)
+            if problem:
+                return dict(ok=False, message=problem)
+            ok, msg, trashed = trash.remove(path, size, permanent=bool(body.get("permanent")))
             if ok:
                 self.scanner.forget(path)
             return dict(ok=ok, message=msg, trashed=trashed)
@@ -282,12 +293,14 @@ class State:
             if raw.get("type") == "path":
                 path = os.path.abspath(str(raw.get("path") or ""))
                 key, label = "p:" + str(raw.get("path")), path
-                node = self.scanner.exact(path)
-                size = node.size if node is not None else 0
+                size, problem = cache.check(self.scanner, path)
+                size = size or 0
                 if not self.scanner.contains(path):
                     ok, msg = False, _("Refused: {path} is outside the scanned folder.", path=path)
                 elif not os.path.lexists(path):          # already gone (e.g. its parent was in the batch)
                     ok, msg, size = True, _("Already gone: {path}", path=path), 0
+                elif problem:
+                    ok, msg = False, problem
                 else:
                     ok, msg, trashed = trash.remove(path, size or None, permanent=permanent)
                 if ok:

@@ -284,7 +284,10 @@ ne font qu'ajouter de la contention.
 | **wsldu (adaptatif)** | **10,8 à 16,6 s** | **116 s (×2,25)** |
 | `du -sx` (C, référence) | 3,9 s | n/a |
 
-Tous les onglets sauf l'explorateur sont utilisables pendant l'analyse.
+Le dernier résultat est gardé (`~/.cache/wsldu/scan`, privé, 30 jours au plus) et affiché tout de suite au démarrage suivant, avec
+son âge, jusqu'à ce que la nouvelle analyse le remplace. Avant une suppression, la taille réelle est remesurée ; un dossier qui a
+beaucoup grossi depuis est refusé jusqu'à la fin de l'analyse. La toute première analyse n'a rien à montrer : les autres onglets
+restent utilisables pendant ce temps.
 
 ## FAQ
 
@@ -312,7 +315,7 @@ le compactage est inutile.
 | `WSLDU_THREADS` | Nombre maximal de threads pour l'analyse. |
 | `WSLDU_NO_UPDATE_CHECK=1` | Désactiver la vérification quotidienne des mises à jour. |
 | `WSLDU_TRASH_DAYS=30` | Durée de conservation dans la corbeille (7 par défaut ; `0` la désactive). |
-| `WSLDU_NO_HISTORY=1` | Ne pas enregistrer ni lire l'historique des analyses (comme `--no-history`). |
+| `WSLDU_NO_HISTORY=1` | Ne pas enregistrer ni lire l'historique et les analyses en cache (comme `--no-history`). |
 
 ## Contribuer
 

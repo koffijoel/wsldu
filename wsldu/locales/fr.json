@@ -397,8 +397,6 @@
   "Unreadable snapshot: {err}": "Relevé illisible : {err}",
   "Update and restart": "Mettre à jour et redémarrer",
   "Update wsldu to {new}?": "Mettre à jour wsldu vers {new} ?",
-  "delete the scan history": "supprimer l'historique des analyses",
-  "do not record or read the scan history": "ne pas enregistrer ni lire l'historique des analyses",
   "scan, then show what grew since an earlier scan": "analyser, puis montrer ce qui a grossi depuis une analyse précédente",
   "with --diff: compare with the scan of that date (2026-12-01) or age (7d)": "avec --diff : comparer avec l'analyse de cette date (2026-12-01) ou de cet âge (7d)",
   "with --report, --diff or --doctor: JSON output": "avec --report, --diff ou --doctor : sortie JSON",
@@ -498,5 +496,12 @@
   "{size} in the trash": "{size} dans la corbeille",
   "{size} moved to the trash: the space is freed when it is emptied (`wsldu --empty-trash`).": "{size} mis à la corbeille : l'espace sera libéré quand elle sera vidée (`wsldu --empty-trash`).",
   "{what}: t = move to the trash, p = delete PERMANENTLY, other key = cancel": "{what} : t = corbeille, p = supprimer DÉFINITIVEMENT, autre touche = annuler",
-  "↑↓ move  Enter restore  d delete for good  e empty the trash  ? help  q quit": "↑↓ bouger  Entrée restaurer  d supprimer définitivement  e vider la corbeille  ? aide  q quitter"
+  "↑↓ move  Enter restore  d delete for good  e empty the trash  ? help  q quit": "↑↓ bouger  Entrée restaurer  d supprimer définitivement  e vider la corbeille  ? aide  q quitter",
+  "New scan started": "Nouvelle analyse lancée",
+  "Result from {age} ago, being refreshed ({files} files)…": "Résultat d'il y a {age}, actualisation en cours ({files} fichiers)…",
+  "delete the scan history and the cached scans": "supprimer l'historique et les analyses en cache",
+  "do not record or read the scan history and the cached scans": "ne pas enregistrer ni lire l'historique et les analyses en cache",
+  "{n} h": "{n} h",
+  "{n} min": "{n} min",
+  "{path} changed since the last scan: {size} now. Wait for the end of the scan.": "{path} a changé depuis la dernière analyse : {size} maintenant. Attends la fin de l'analyse."
 }

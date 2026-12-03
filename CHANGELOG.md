@@ -3,6 +3,13 @@
 All notable changes to wsldu. Versions follow [semver](https://semver.org); every version bump
 merged into `main` is released automatically (see `.github/workflows/release.yml`).
 
+## [1.8.0] - 2026-12-03
+
+- New: the last scan is shown at once when wsldu starts, with its age, and is replaced when the new scan ends. A rescan also keeps the
+  previous result on screen. Before a deletion from an outdated result, the real size is measured, and a folder that grew a lot
+  since is refused until the scan ends ([#6](https://github.com/koffijoel/wsldu/issues/6)).
+- The cached scans are private, kept 30 days at most, and off with `--no-history`; `--clear-history` deletes them too.
+
 ## [1.7.0] - 2026-12-03
 
 - New: a trash with undo. Deleting a file or a folder now offers "Move to the trash" or "Delete permanently". Items can be restored to

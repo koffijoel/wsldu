@@ -5,7 +5,7 @@ import os
 import threading
 import time
 
-from . import core, history, trash
+from . import cache, core, history, trash
 from .core import human, fmt_project, Node
 from .i18n import _
 
@@ -25,7 +25,7 @@ HELP = {
 class App:
     def __init__(self, scr, root):
         self.scr = scr
-        self.scanner = core.Scanner(root).start(history.save)
+        self.scanner = cache.start(root)
         self.base = None            # time of the snapshot to compare with (None: the last one)
         self.bin = None             # (time, trash items)
         self.grew = (None, None)    # (key, result) of the last comparison
@@ -116,8 +116,10 @@ class App:
         forever = self.ask_delete(path)
         if forever is None:
             return False
-        node = self.scanner.exact(path)
-        size = node.size if node else None
+        size, problem = cache.check(self.scanner, path)
+        if problem:
+            self.msg = problem
+            return False
         ok, msg, _t = trash.remove(path, size, permanent=forever)
         if not ok and not core.IS_ROOT and os.path.lexists(path) and not os.access(os.path.dirname(path), os.W_OK):
             ok, msg, _t = self.suspend(lambda: trash.remove(path, size, permanent=forever, interactive=True))   # interactive sudo
@@ -145,7 +147,7 @@ class App:
         forever = self.ask_delete(_("{n} marked item(s), {size}", n=len(paths), size=human(total)))
         if forever is None:
             return False
-        failed, freed, kept = [], 0, 0
+        failed, freed, kept, why = [], 0, 0, ""
         for p in paths:
             if core.is_protected(p):
                 failed.append(p)
@@ -153,7 +155,12 @@ class App:
             if not os.path.lexists(p):                  # its parent was in the batch
                 self.scanner.forget(p)
                 continue
-            ok, _msg, trashed = trash.remove(p, self.marked[p], permanent=forever)
+            size, problem = cache.check(self.scanner, p)
+            if problem:
+                failed.append(p)
+                why = why or problem
+                continue
+            ok, _msg, trashed = trash.remove(p, size, permanent=forever)
             if ok:
                 freed += 0 if trashed else self.marked[p]
                 kept += self.marked[p] if trashed else 0
@@ -164,7 +171,7 @@ class App:
         self.msg = _("{n} in the trash · {size} freed when it is emptied", n=len(paths) - len(failed), size=human(kept)) \
             if kept else _("{n} deleted · {size} freed", n=len(paths) - len(failed), size=human(freed))
         if failed:
-            self.msg += " · " + _("{n} failed (still marked)", n=len(failed))
+            self.msg += " · " + _("{n} failed (still marked)", n=len(failed)) + (" · " + why if why else "")
         return not failed
 
     def list_nav(self, k, n, page):
@@ -213,7 +220,10 @@ class App:
         else:
             status = _("Scanning… {size} · {files} files · {path}", size=human(sc.bytes),
                        files=f"{sc.files:,}".replace(",", " "), path=sc.current)
-        self.put(1, 0, status, self.color(4))
+        if sc.cached:
+            status = _("Result from {age} ago, being refreshed ({files} files)…", age=core.age(sc.cached),
+                       files=f"{sc.next.files:,}".replace(",", " ") if sc.next else 0)
+        self.put(1, 0, status, self.color(3) if sc.cached else self.color(4))
         footer = _(HELP[self.tab])
         if self.marked and self.tab in (0, 1, 2) and not self.msg:
             footer = _("{n} marked · {size}  —  d delete marked  x clear marks  space mark/unmark",
@@ -684,6 +694,13 @@ class App:
                 self.key_docker, self.key_cleanup, self.key_vhdx, self.key_growth, self.key_trash]
         show_help = False
         while True:
+            fresh = cache.current(self.scanner)
+            if fresh is not self.scanner:              # the new scan replaces the earlier result: stay in the same folder
+                here = self.cur.path() if self.cur is not None else None
+                self.scanner = fresh
+                self.cur = fresh.find(here) if here else None
+                if self.cur is not None and not self.cur.is_dir:
+                    self.cur = self.cur.parent
             self.scr.erase()
             draws[self.tab]()
             self.draw_frame()
@@ -715,10 +732,8 @@ class App:
                 self.tab = (self.tab - 1) % len(TABS)
             elif k == ord("r") and self.tab in (0, 1, 2, 6):
                 if self.scanner.done:
-                    self.scanner = core.Scanner(self.scanner.root_path).start(history.save)
+                    self.scanner = cache.start(self.scanner.root_path, previous=self.scanner)
                     self.base = None
-                    self.cur = None
-                    self.marked = {}
             else:
                 keys[self.tab](k)
 
