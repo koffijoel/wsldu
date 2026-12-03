@@ -87,8 +87,9 @@ def available():
     langs = {}
     for files in (_builtin_files(), _user_files()):
         for code, src in files.items():
-            meta = _read(src).get("_meta") or {}
-            langs[code] = meta.get("name") or langs.get(code) or code
+            meta = _read(src).get("_meta")
+            name = meta.get("name") if isinstance(meta, dict) else None
+            langs[code] = name if isinstance(name, str) and name else langs.get(code) or code
     langs.setdefault(SOURCE, "English")
     return dict(sorted(langs.items(), key=lambda kv: (kv[0] != SOURCE, kv[1].lower())))
 
