@@ -579,5 +579,10 @@
   "↳ gain unknown": "↳ ganho desconhecido",
   "↳ gain unknown: the distro is stopped (press e)": "↳ ganho desconhecido: a distro está parada (pressione e)",
   "↳ used inside Linux: {used} → ~{rec} reclaimable by compaction": "↳ usado dentro do Linux: {used} → ~{rec} recuperáveis pela compactação",
-  "⚠ {n} unreadable → run with sudo": "⚠ {n} ilegíveis → execute com sudo"
+  "⚠ {n} unreadable → run with sudo": "⚠ {n} ilegíveis → execute com sudo",
+  "Theme": "Tema",
+  "Light": "Claro",
+  "Dark": "Escuro",
+  "Same as the system": "Igual ao sistema",
+  "Light, dark, or the choice of the system": "Claro, escuro ou o do sistema"
 }

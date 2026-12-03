@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>How to shrink ext4.vhdx and get WSL 2 disk space back on Windows</title>
+<meta name="description" content="ext4.vhdx does not shrink when you delete files in WSL 2. How to find it and compact it with fstrim, diskpart or Optimize-VHD on Windows 10 and 11, Home or Pro.">
+<link rel="canonical" href="https://koffijoel.github.io/wsldu/guides/shrink-wsl-ext4-vhdx/">
+<link rel="alternate" hreflang="en" href="https://koffijoel.github.io/wsldu/guides/shrink-wsl-ext4-vhdx/">
+<link rel="alternate" hreflang="fr" href="https://koffijoel.github.io/wsldu/fr/guides/reduire-ext4-vhdx-wsl/">
+<link rel="alternate" hreflang="x-default" href="https://koffijoel.github.io/wsldu/guides/shrink-wsl-ext4-vhdx/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="wsldu">
+<meta property="og:locale" content="en_US">
+<meta property="og:url" content="https://koffijoel.github.io/wsldu/guides/shrink-wsl-ext4-vhdx/">
+<meta property="og:title" content="How to shrink ext4.vhdx and get WSL 2 disk space back on Windows">
+<meta property="og:description" content="ext4.vhdx does not shrink when you delete files in WSL 2. How to find it and compact it with fstrim, diskpart or Optimize-VHD on Windows 10 and 11, Home or Pro.">
+<meta property="og:image" content="https://koffijoel.github.io/wsldu/img/en-home.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="860">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../../img/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#ffffff">
+<script>(function () {
+  var r = document.documentElement, q = matchMedia("(prefers-color-scheme: dark)"), k = "wsldu-theme", c = "system";
+  try { c = localStorage.getItem(k) || c; } catch (e) {}
+  function show() {
+    if (c === "system") r.removeAttribute("data-theme"); else r.setAttribute("data-theme", c);
+    document.querySelector("meta[name=theme-color]").content = c === "dark" || (c === "system" && q.matches) ? "#0b0b0d" : "#ffffff";
+    document.querySelectorAll(".theme button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.theme === c)); });
+  }
+  show(); q.addEventListener("change", show); document.addEventListener("DOMContentLoaded", show);
+  document.addEventListener("click", function (ev) {
+    var b = ev.target.closest(".theme button"); if (!b) return;
+    c = b.dataset.theme; try { if (c === "system") localStorage.removeItem(k); else localStorage.setItem(k, c); } catch (e) {} show();
+  });
+})();</script>
+<link rel="stylesheet" href="../../style.css">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "How to shrink ext4.vhdx and get WSL 2 disk space back on Windows", "description": "ext4.vhdx does not shrink when you delete files in WSL 2. How to find it and compact it with fstrim, diskpart or Optimize-VHD on Windows 10 and 11, Home or Pro.", "inLanguage": "en", "mainEntityOfPage": "https://koffijoel.github.io/wsldu/guides/shrink-wsl-ext4-vhdx/", "image": "https://koffijoel.github.io/wsldu/img/en-home.png", "author": {"@type": "Person", "name": "Koffi Joel", "url": "https://github.com/koffijoel"}}</script><script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "wsldu", "item": "https://koffijoel.github.io/wsldu/"}, {"@type": "ListItem", "position": 2, "name": "Shrink ext4.vhdx", "item": "https://koffijoel.github.io/wsldu/guides/shrink-wsl-ext4-vhdx/"}]}</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="wrap top-in"><a class="brand" href="../../"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" fill="currentColor"/><path d="M7 16V9M10.5 16v-4M14 16v-2" stroke="var(--bg)" stroke-width="2" stroke-linecap="round"/><rect x="16.25" y="7.5" width="2.5" height="8.5" rx="1" fill="var(--air)"/></svg><span>wsldu</span></a><div class="nav"></div>
+  <div class="top-act"><a class="lang show" href="../../fr/guides/reduire-ext4-vhdx-wsl/" hreflang="fr">Français</a><div class="theme" role="group" aria-label="Theme"><button type="button" data-theme="light" aria-pressed="false" aria-label="Light" title="Light"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/></svg></button><button type="button" data-theme="dark" aria-pressed="false" aria-label="Dark" title="Dark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg></button><button type="button" data-theme="system" aria-pressed="false" aria-label="Same as the system" title="Same as the system"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v11H3zM9 20h6M12 16v4"/></svg></button></div><a class="btn ghost small" href="https://github.com/koffijoel/wsldu">GitHub</a></div></div></header>
+<main id="main"><article class="wrap guide">
+  <p class="k"><a href="../../">wsldu</a> / Guides</p>
+  <h1>How to shrink ext4.vhdx and get WSL 2 disk space back on Windows</h1>
+
+<p class="lead2">You deleted gigabytes inside WSL, but the free space on C: did not move. Here is why, and how to get it back on Windows 10 and 11.</p>
+<h2>Why ext4.vhdx does not shrink</h2>
+<p>WSL 2 stores each distribution in a virtual disk file, <code>ext4.vhdx</code>. By default the file grows when Linux writes data, and keeps its size
+when you delete it. Deleting frees space inside Linux, not on Windows. The file has to be compacted. Microsoft documents how the disk works in
+<a href="https://learn.microsoft.com/windows/wsl/disk-space">How to manage WSL disk space</a>.</p>
+<p><strong>Before you start:</strong> compacting stops every distribution and container, and modifies the virtual disk file. Save your work and back
+up what matters, for example with <code>wsl --export</code>.</p>
+<h2>1. Find the file</h2>
+<p>In PowerShell, list the folder of each distribution. The file is <code>ext4.vhdx</code> in that folder:</p>
+<pre><code>Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss |
+  ForEach-Object { Get-ItemProperty $_.PSPath } |
+  Select-Object DistributionName, BasePath</code></pre>
+<h2>2. Mark the freed blocks</h2>
+<p>Inside the distribution:</p>
+<pre><code>sudo fstrim -av</code></pre>
+<h2>3. Stop WSL</h2>
+<p>In PowerShell. Close Docker Desktop first if you use it, because it starts WSL again:</p>
+<pre><code>wsl --shutdown</code></pre>
+<h2>4. Compact the disk</h2>
+<p><strong>Windows Home, or any edition:</strong> open a terminal as administrator and use diskpart, with the path found in step 1:</p>
+<pre><code>diskpart
+select vdisk file="C:\path\to\ext4.vhdx"
+attach vdisk readonly
+compact vdisk
+detach vdisk
+exit</code></pre>
+<p><strong>Windows Pro with the Hyper-V tools:</strong> one PowerShell command, as administrator:</p>
+<pre><code>Optimize-VHD -Path "C:\path\to\ext4.vhdx" -Mode Full</code></pre>
+<h2>If it does not work</h2>
+<ul><li><strong>Nothing is reclaimed:</strong> there may be little empty space. Compare <code>df -h /</code> in Linux with the size of the file on Windows.</li>
+<li><strong>The file is in use:</strong> something restarted WSL. Check <code>wsl -l --running</code>, editors and Docker Desktop.</li>
+<li><strong>The disk is sparse:</strong> a sparse disk cannot be compacted this way.</li></ul>
+<h2>The same thing in one command</h2>
+<p><a href="https://github.com/koffijoel/wsldu">wsldu</a> is a free, open source tool that finds the disks, estimates the gain, runs fstrim, stops WSL and compacts with diskpart or
+Optimize-VHD:</p>
+<pre><code>curl -fsSL https://raw.githubusercontent.com/koffijoel/wsldu/main/install.sh | sh
+wsldu --compact --dry-run   # what would happen, nothing is changed
+wsldu --compact</code></pre>
+<p>On a test distribution on Windows Home, a 12.4 GB file holding about 1.5 GB of data went down to 1.7 GB in about half a minute. Your gain depends on
+how much empty space your file holds.</p>
+  <h2>Guides</h2>
+  <ul><li><a href="../docker-desktop-vhdx-too-big/">docker_data.vhdx is huge: free Docker disk space on Windows with WSL 2</a></li><li><a href="../find-what-fills-wsl-disk/">WSL disk full? Find what takes the space in Ubuntu on Windows</a></li></ul>
+</article></main>
+<footer><div class="wrap foot"><div class="foot-brand"><a class="brand" href="../../"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" fill="currentColor"/><path d="M7 16V9M10.5 16v-4M14 16v-2" stroke="var(--bg)" stroke-width="2" stroke-linecap="round"/><rect x="16.25" y="7.5" width="2.5" height="8.5" rx="1" fill="var(--air)"/></svg><span>wsldu</span></a><p>Give your WSL disk space back to Windows. MIT licensed. Not affiliated with Microsoft.</p></div></div></footer>
+</body>
+</html>

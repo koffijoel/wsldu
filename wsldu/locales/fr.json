@@ -580,5 +580,10 @@
   "wsldu --compact could give back about {0:N0} GB.": "wsldu --compact pourrait rendre environ {0:N0} Go.",
   "{0} has only {1:N1} GB left.": "Il ne reste que {1:N1} Go sur {0}.",
   "Language": "Langue",
-  "Search a language": "Chercher une langue"
+  "Search a language": "Chercher une langue",
+  "Theme": "Thème",
+  "Light": "Clair",
+  "Dark": "Sombre",
+  "Same as the system": "Comme le système",
+  "Light, dark, or the choice of the system": "Clair, sombre ou le choix du système"
 }

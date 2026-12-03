@@ -579,5 +579,10 @@
   "↳ gain unknown": "↳ Gewinn unbekannt",
   "↳ gain unknown: the distro is stopped (press e)": "↳ Gewinn unbekannt: die Distro ist gestoppt (e drücken)",
   "↳ used inside Linux: {used} → ~{rec} reclaimable by compaction": "↳ in Linux belegt: {used} → ~{rec} durch Komprimierung freigebbar",
-  "⚠ {n} unreadable → run with sudo": "⚠ {n} nicht lesbar → mit sudo ausführen"
+  "⚠ {n} unreadable → run with sudo": "⚠ {n} nicht lesbar → mit sudo ausführen",
+  "Theme": "Design",
+  "Light": "Hell",
+  "Dark": "Dunkel",
+  "Same as the system": "Wie das System",
+  "Light, dark, or the choice of the system": "Hell, dunkel oder wie das System"
 }

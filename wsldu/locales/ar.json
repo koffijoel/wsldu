@@ -579,5 +579,10 @@
   "↳ gain unknown": "↳ المكسب غير معروف",
   "↳ gain unknown: the distro is stopped (press e)": "↳ المكسب غير معروف: التوزيعة متوقفة (اضغط e)",
   "↳ used inside Linux: {used} → ~{rec} reclaimable by compaction": "↳ المستخدم داخل Linux: {used} → ~{rec} قابلة للاسترجاع بالتقليص",
-  "⚠ {n} unreadable → run with sudo": "⚠ {n} غير قابل للقراءة → شغّل بـ sudo"
+  "⚠ {n} unreadable → run with sudo": "⚠ {n} غير قابل للقراءة → شغّل بـ sudo",
+  "Theme": "المظهر",
+  "Light": "فاتح",
+  "Dark": "داكن",
+  "Same as the system": "مثل النظام",
+  "Light, dark, or the choice of the system": "فاتح أو داكن أو حسب النظام"
 }

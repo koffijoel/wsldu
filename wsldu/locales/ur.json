@@ -579,5 +579,10 @@
   "↳ gain unknown": "↳ حاصل ہونے والی جگہ نامعلوم",
   "↳ gain unknown: the distro is stopped (press e)": "↳ حاصل ہونے والی جگہ نامعلوم: ڈسٹرو بند ہے (e دبائیں)",
   "↳ used inside Linux: {used} → ~{rec} reclaimable by compaction": "↳ Linux کے اندر استعمال شدہ: {used} → ~{rec} کمپیکشن سے واپس حاصل ہو سکتے ہیں",
-  "⚠ {n} unreadable → run with sudo": "⚠ {n} ناقابل مطالعہ → sudo کے ساتھ چلائیں"
+  "⚠ {n} unreadable → run with sudo": "⚠ {n} ناقابل مطالعہ → sudo کے ساتھ چلائیں",
+  "Theme": "تھیم",
+  "Light": "ہلکی",
+  "Dark": "گہری",
+  "Same as the system": "سسٹم کے مطابق",
+  "Light, dark, or the choice of the system": "ہلکی، گہری یا سسٹم کے مطابق"
 }

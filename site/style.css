@@ -16,8 +16,9 @@
   --ease: cubic-bezier(.22, 1, .36, 1);
   color-scheme: light;
 }
+/* Dark: the system asks for it and light was not chosen, or dark was chosen. Keep both blocks equal (checked by the tests). */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme=light]) {
     --bg: #0b0b0d; --soft: #101012; --raised: #18181b;
     --ink: #ededed; --muted: #a1a1a6; --faint: #85858b;
     --line: rgba(237, 237, 237, .08); --line-strong: rgba(237, 237, 237, .15);
@@ -26,6 +27,15 @@
     --btn: #ededed; --btn-text: #0b0b0d; --btn-hover: #d4d4d8;
     color-scheme: dark;
   }
+}
+:root[data-theme=dark] {
+    --bg: #0b0b0d; --soft: #101012; --raised: #18181b;
+    --ink: #ededed; --muted: #a1a1a6; --faint: #85858b;
+    --line: rgba(237, 237, 237, .08); --line-strong: rgba(237, 237, 237, .15);
+    --air: #3cc4ac; --air-ink: #5fd3bf;
+    --scene: #141416; --scene-2: #1b1b1e;
+    --btn: #ededed; --btn-text: #0b0b0d; --btn-hover: #d4d4d8;
+    color-scheme: dark;
 }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; scroll-padding-top: 72px; -webkit-text-size-adjust: 100%; }
@@ -213,3 +223,26 @@ footer { margin-top: 112px; border-top: 1px solid var(--line); padding: 48px 0 c
   html { scroll-behavior: auto; }
   *, *::before, *::after { transition-duration: 0s !important; transition-delay: 0s !important; }
 }
+
+/* guides and questions */
+a.cell { display: block; } @media (hover: hover) { a.cell:hover h3 { text-decoration: underline; } }
+.faq { margin: 0; display: grid; gap: 20px; } .faq dt { font-weight: 600; font-size: 15px; margin-bottom: 4px; } .faq dd { margin: 0; color: var(--muted); font-size: 15px; }
+.guide { max-width: 760px; padding-top: 64px; padding-bottom: 32px; }
+.guide h1 { font-size: clamp(30px, 4.4vw, 46px); line-height: 1.1; letter-spacing: -.03em; margin: 0 0 16px; }
+.guide h2 { font-size: 24px; letter-spacing: -.02em; line-height: 1.25; margin: 40px 0 12px; }
+.guide p, .guide li { color: var(--muted); } .guide strong { color: var(--ink); font-weight: 600; } .guide .lead2 { font-size: 18px; }
+.guide ul { padding-left: 20px; display: grid; gap: 8px; }
+.guide a:not(.brand) { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.guide code { font-size: .88em; overflow-wrap: anywhere; }
+.guide pre { margin: 16px 0; padding: 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--soft); overflow-x: auto; }
+.guide pre code { font-size: 13px; line-height: 1.6; color: var(--ink); overflow-wrap: normal; }
+.top-act .lang.show { display: inline; }
+.guide .k { margin-bottom: 12px; }
+
+/* light, dark or the system's choice */
+.theme { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; }
+.theme button { width: 28px; height: 26px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--faint); cursor: pointer; transition: color .15s var(--ease); }
+.theme button[aria-pressed=true] { background: var(--raised); color: var(--ink); }
+.theme svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+@media (hover: hover) { .theme button:hover { color: var(--ink); } }
+@media (pointer: coarse) { .theme button { width: 36px; height: 36px; } }

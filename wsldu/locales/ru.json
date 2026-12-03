@@ -579,5 +579,10 @@
   "↳ gain unknown": "↳ выигрыш неизвестен",
   "↳ gain unknown: the distro is stopped (press e)": "↳ выигрыш неизвестен: дистрибутив остановлен (нажмите e)",
   "↳ used inside Linux: {used} → ~{rec} reclaimable by compaction": "↳ занято внутри Linux: {used} → ~{rec} можно вернуть сжатием",
-  "⚠ {n} unreadable → run with sudo": "⚠ нечитаемых: {n} → запустите с sudo"
+  "⚠ {n} unreadable → run with sudo": "⚠ нечитаемых: {n} → запустите с sudo",
+  "Theme": "Тема",
+  "Light": "Светлая",
+  "Dark": "Тёмная",
+  "Same as the system": "Как в системе",
+  "Light, dark, or the choice of the system": "Светлая, тёмная или как в системе"
 }

@@ -579,5 +579,10 @@
   "↳ gain unknown": "↳ 收益未知",
   "↳ gain unknown: the distro is stopped (press e)": "↳ 收益未知：发行版已停止（按 e）",
   "↳ used inside Linux: {used} → ~{rec} reclaimable by compaction": "↳ Linux 内部已用：{used} → 通过压缩可回收约 {rec}",
-  "⚠ {n} unreadable → run with sudo": "⚠ {n} 项无法读取 → 请用 sudo 运行"
+  "⚠ {n} unreadable → run with sudo": "⚠ {n} 项无法读取 → 请用 sudo 运行",
+  "Theme": "主题",
+  "Light": "浅色",
+  "Dark": "深色",
+  "Same as the system": "跟随系统",
+  "Light, dark, or the choice of the system": "浅色、深色或跟随系统"
 }
