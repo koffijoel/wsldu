@@ -235,6 +235,7 @@ def head(lang, title, desc, guide, img, css, data):
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="{img}favicon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#ffffff">
+<meta name="msvalidate.01" content="B7584DC8108349B107C0CB02C7D16AAB">
 <script>{THEME_HEAD}</script>
 <link rel="stylesheet" href="{css}">
 {"".join(ld(d) for d in data)}"""
